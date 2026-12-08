@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Баги ядра · НЕЙМАРК</title><link rel="stylesheet" href="style.css"></head>
+<body><main id="cabinet">
+<header><strong><i>▧</i> НЕЙМАРК <small>/ ARCADE</small></strong><button id="full">⛶ &nbsp;На весь экран</button></header>
+<section id="menu"><div class="intro"><span class="tag">КАПСУЛА 404</span><h1>Баги ядра<span>.</span></h1><p>Прорвись через три этажа и освободи пленника из серверного ядра.</p></div>
+<div class="choices"><div class="heroes"><button class="hero chosen" data-class="sword"><img src="assets/sword.png" alt=""><b>Мечник</b><small>Плазменный клинок · рывок</small></button><button class="hero" data-class="mage"><img src="assets/mage.png" alt=""><b>Маг</b><small>Боевые формулы · барьер</small></button></div>
+<aside><span class="tag">ЦЕЛЬ СПАСЕНИЯ</span><img id="portrait" alt=""><div class="targets"><button data-target="roza">Роза</button><button data-target="pavel">Павел</button></div><button id="start">Начать забег &nbsp; →</button></aside></div>
+<footer>← → выбор &nbsp; · &nbsp; ↑ ↓ раздел &nbsp; · &nbsp; Enter подтвердить</footer></section>
+<section id="arena" hidden><canvas width="960" height="540" aria-label="Игровая арена"></canvas><footer>WASD / стрелки — движение &nbsp; · &nbsp; Z / пробел — атака &nbsp; · &nbsp; X / Shift — способность &nbsp; · &nbsp; Esc — пауза</footer></section>
+<section id="result" hidden><img id="endingArt" alt=""><div><span class="tag">КАПСУЛА 404</span><h1 id="ending"></h1><p id="message"></p><button id="again">К выбору героя &nbsp; ↵</button></div></section></main><script src="game.js"></script></body></html>
