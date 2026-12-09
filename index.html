@@ -1,11 +1,66 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Баги ядра · НЕЙМАРК</title><link rel="stylesheet" href="style.css"></head>
-<body><main id="cabinet">
-<header><strong><i>▧</i> НЕЙМАРК <small>/ ARCADE</small></strong><button id="full">⛶ &nbsp;На весь экран</button></header>
-<section id="menu"><div class="intro"><span class="tag">КАПСУЛА 404</span><h1>БАГИ<br>ЯДРА</h1></div>
-<div class="choices"><div class="heroes"><button class="hero chosen" data-class="sword"><img src="assets/sword.png" alt=""><b>Мечник</b><small>Плазменный клинок · рывок</small></button><button class="hero" data-class="mage"><img src="assets/mage.png" alt=""><b>Маг</b><small>Боевые формулы · барьер</small></button></div>
-<aside><span class="tag">В КАПСУЛЕ</span><img id="portrait" alt=""><div class="targets"><button data-target="roza">Роза</button><button data-target="pavel">Павел</button></div><button id="start">Начать миссию &nbsp; →</button></aside></div>
-<footer>← → выбор &nbsp; · &nbsp; ↑ ↓ раздел &nbsp; · &nbsp; Enter подтвердить</footer></section>
-<section id="story" hidden><div class="story-art"><img src="assets/boss.png" alt=""></div><div class="story-text"><span class="tag">ПРОЛОГ</span><h1>Ночь захвата</h1><p id="legend"></p><button id="deploy">Войти в серверную &nbsp; →</button></div></section>
-<section id="arena" hidden><canvas width="960" height="540" aria-label="Игровая арена"></canvas><footer>WASD / стрелки — движение &nbsp; · &nbsp; Z / пробел — атака &nbsp; · &nbsp; X / Shift — способность &nbsp; · &nbsp; Esc — пауза</footer></section>
-<section id="result" hidden><img id="endingArt" alt=""><div><span class="tag">КАПСУЛА 404</span><h1 id="ending"></h1><p id="message"></p><button id="again">К выбору героя &nbsp; ↵</button></div></section></main><script src="maps.js"></script><script src="world.js"></script><script src="game.js"></script></body></html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Баги ядра · НЕЙМАРК</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="presentation.css">
+</head>
+<body>
+<main id="cabinet">
+  <header><strong><i>▧</i> НЕЙМАРК <small>/ ARCADE</small></strong><button id="full">⛶ &nbsp;На весь экран</button></header>
+  <section id="title" class="scene" aria-labelledby="game-title">
+    <div class="scene-copy">
+      <h1 id="game-title">БАГИ<br>ЯДРА</h1>
+      <button id="play" class="main-button">Играть <span>▶</span></button>
+    </div>
+  </section>
+  <section id="menu" class="scene" hidden aria-labelledby="choose-title">
+    <h1 id="choose-title">Выбор героя</h1>
+    <div class="roster">
+      <button class="hero chosen" data-class="sword">
+        <canvas width="480" height="300" aria-hidden="true"></canvas>
+        <b>Мечник</b><small>Плазменный клинок и рывок</small>
+      </button>
+      <button class="hero" data-class="mage">
+        <canvas width="480" height="300" aria-hidden="true"></canvas>
+        <b>Маг</b><small>Боевые формулы и барьер</small>
+      </button>
+    </div>
+    <button id="start" class="main-button">Начать миссию <span>▶</span></button>
+    <footer>← → выбрать героя &nbsp; · &nbsp; Enter / A начать</footer>
+  </section>
+  <section id="story" class="scene narrative" hidden aria-labelledby="story-title">
+    <canvas class="scene-fx" width="640" height="360" aria-hidden="true"></canvas>
+    <div class="scene-copy">
+      <span class="tag" id="story-number">ГЛАВА 1 / 2</span>
+      <h1 id="story-title">Ночь захвата</h1>
+      <p id="legend"></p>
+      <div class="scene-actions">
+        <button id="deploy" class="main-button">Далее</button>
+      </div>
+    </div>
+  </section>
+  <section id="arena" hidden>
+    <canvas width="960" height="540" aria-label="Игровая арена"></canvas>
+    <footer>WASD / стрелки — движение &nbsp; · &nbsp; Z / пробел — атака &nbsp; · &nbsp; X / Shift — способность &nbsp; · &nbsp; Esc — пауза</footer>
+  </section>
+  <section id="result" class="scene narrative" hidden aria-labelledby="ending">
+    <canvas class="scene-fx" width="640" height="360" aria-hidden="true"></canvas>
+    <div class="scene-copy">
+      <span class="tag" id="result-state"></span>
+      <h1 id="ending"></h1>
+      <p id="message"></p>
+      <button id="again" class="main-button">К выбору героя <span>↵</span></button>
+    </div>
+  </section>
+</main>
+<script src="maps.js"></script>
+<script src="room-art.js"></script>
+<script src="sprites.js"></script>
+<script src="world.js"></script>
+<script src="presentation.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

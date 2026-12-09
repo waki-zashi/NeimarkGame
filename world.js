@@ -15,7 +15,12 @@ const actorClips = {
   boss: {idle:[.5,1],walk:[.67,1],rush:[1.1,0],slam:[1.05,0],ring:[1.05,0],hit:[.20,0],death:[1.15,0]}
 };
 for (const [kind, clips] of Object.entries(actorClips)) {
-  for (const clip of Object.keys(clips)) loadWorldImage(kind + '-' + clip);
+  for (const clip of Object.keys(clips)) {
+    const clean=kind==='boss'||(clip==='attack'&&kind!=='sword'&&kind!=='mage');
+    const key=kind+'-'+clip;
+    worldArt[key]=new Image();
+    worldArt[key].src='assets/arcade/'+key+(clean?'-clear':'')+'.png';
+  }
 }
 const props = {
   rack:[105,60,90,25], fan:[67,53], console:[112,74,87,27],
@@ -26,26 +31,24 @@ const props = {
   barrel:[55,55,30,27,2], energy:[60,59,32,28,2]
 };
 for (const name of Object.keys(props)) {
-  if (name !== 'barrel' && name !== 'wood' && name !== 'metal' && name !== 'barrier' && name !== 'energy') loadWorldImage(name);
+  if (name !== 'core-reactor' && name !== 'barrel' && name !== 'wood' && name !== 'metal' && name !== 'barrier' && name !== 'energy') loadWorldImage(name);
 }
-for (const name of ['barrel','wood','metal','barrier','energy','spikes','office-laser','core-pad','duct','cable','spark','explosion']) loadWorldImage(name);
+for (const name of ['barrel','wood','metal','barrier','energy','spikes','office-laser','duct','cable','spark','explosion']) loadWorldImage(name);
 for(let f=0;f<3;f++){
   loadWorldImage('wall'+f);
   for(let i=0;i<4;i++)loadWorldImage('tile'+f+'-'+i);
 }
 
-const coreTextures=['wall2','core-pad','core-reactor',...[0,1,2,3].map(i=>'tile2-'+i)];
-for(const key of coreTextures)for(const palette of [0,2,3])loadWorldImage(key+'-tone'+palette);
 const coreColors=['#eb7862','#cc72ed','#63dbe5','#82db79'];
 
-let roomMap, roomClock, roomProps, traps, particles, flashes, corpses, pickup, tint, tintIndex, floorCanvas;
+let roomMap, roomClock, roomProps, traps, particles, flashes, corpses, pickup, tint, floorCanvas, routes;
 function enterWorld(floorMap, color){
   roomMap=floorMap;
   roomClock=0;
   roomProps=roomMap.props.map(([kind,x,y])=>{
     const [width,height,solidWidth,solidHeight,hp]=props[kind];
     const box=solidWidth?[x-solidWidth/2,y-solidHeight/2,solidWidth,solidHeight]:null;
-    return {kind,x,y,width,height,box,hp,max:hp,broken:0};
+    return {kind,x,y,width:width*1.25,height:height*1.25,box,hp,max:hp,broken:0};
   });
   traps=roomMap.hazards.map(([kind,x,y,offset])=>({kind,x,y,offset,cycle:-1,hit:new Set()}));
   particles=[];
@@ -53,7 +56,7 @@ function enterWorld(floorMap, color){
   corpses=[];
   pickup=null;
   tint=color;
-  tintIndex=coreColors.indexOf(color);
+  routes=floorMap.floor===3?circuitRoutes():null;
   floorCanvas=null;
 }
 function solidProps(){return roomProps.filter(o=>o.box&&(o.hp===undefined||o.hp>0));}
@@ -100,39 +103,36 @@ function walkAround(enemy,target) {
   enemy.corner=first.at(-1);
   return aim(enemy,enemy.corner||target);
 }
-function getWorldImage(name){
-  const variant=worldArt[name+'-tone'+tintIndex];
-  return roomMap.floor===3&&variant?variant:worldArt[name];
-}
 function worldImage(name,x,y,width,height,target=ctx) {
-  const img=getWorldImage(name);
+  const img=worldArt[name];
   if(img?.naturalWidth)target.drawImage(img,Math.round(x),Math.round(y),width,height);
 }
-function sheetFrame(name,index,x,y,w,h=w){
+function sheetFrame(name,index,x,y,w,h=w,target=ctx){
   const img=worldArt[name];
   if(!img?.naturalWidth)return false;
-  const frame=Math.min(Math.max(0,index),img.naturalWidth/128-1);
-  ctx.drawImage(img,frame*128,0,128,128,Math.round(x),Math.round(y),w,h);
+  const cell=img.naturalHeight;
+  const frame=Math.min(Math.max(0,index),img.naturalWidth/cell-1);
+  target.drawImage(img,frame*cell,0,cell,cell,Math.round(x),Math.round(y),w,h);
   return true;
 }
-function drawClip(kind,clip,age,x,y,size,face){
+function drawClip(kind,clip,age,x,y,size,face,target=ctx){
   const sequence=actorClips[kind][clip], sheet=worldArt[kind+'-'+clip];
   if(!sheet?.naturalWidth)return false;
   const [duration,loop]=sequence;
   const fraction=loop?age%duration/duration:Math.min(age/duration,.999);
-  const index=Math.floor(fraction*sheet.naturalWidth/128);
-  const frameSize=size*(kind==='sword'||kind==='mage'?1.5:kind==='boss'?1.66:2.08);
-  ctx.save();
-  ctx.translate(Math.round(x),Math.round(y+12));
-  ctx.scale(face,1);
-  sheetFrame(kind+'-'+clip,index,-frameSize/2,-frameSize*99/128,frameSize);
-  ctx.restore();
+  const index=Math.floor(fraction*sheet.naturalWidth/sheet.naturalHeight);
+  const frameSize=size*(kind==='sword'||kind==='mage'?1.5:2.08);
+  target.save();
+  target.translate(Math.round(x),Math.round(y+12));
+  target.scale(face,1);
+  sheetFrame(kind+'-'+clip,index,-frameSize/2,-frameSize*(kind==='boss'?183/256:99/128),frameSize,frameSize,target);
+  target.restore();
   return true;
 }
 function drawWorldFloor() {
   const f=roomMap.floor-1;
   if(!floorCanvas){
-    if(['wall'+f,'duct','cable',...[0,1,2,3].map(i=>'tile'+f+'-'+i)].some(name=>!getWorldImage(name).naturalWidth)){
+    if(['wall'+f,'duct','cable',...[0,1,2,3].map(i=>'tile'+f+'-'+i)].some(name=>!worldArt[name].naturalWidth)){
       rect(0,0,960,540,'#0e1722');
       return;
     }
@@ -141,10 +141,17 @@ function drawWorldFloor() {
     const background=floorCanvas.getContext('2d');
     background.imageSmoothingEnabled=false;
     background.fillStyle='#0e1722';background.fillRect(0,0,960,540);
-    roomMap.tiles.forEach((row,y)=>row.forEach((tile,x)=>worldImage('tile'+f+'-'+tile,x*32,58+y*32,32,32,background)));
-    for(let x=0;x<960;x+=64)worldImage('wall'+f,x,58,64,61,background);
-    for(const [kind,x,y] of roomMap.wallProps){
-      const [w,h]=props[kind].map(n=>n*.78);
+    if(f===2){
+      if(!boardReady()){floorCanvas=null;return;}
+      drawCircuitBase(background,routes);
+    }else{
+      roomMap.tiles.forEach((row,y)=>row.forEach((tile,x)=>worldImage('tile'+f+'-'+tile,x*32,58+y*32,32,32,background)));
+      if(f===1)officeFloor(background);
+    }
+    if(f!==2)for(let x=0;x<960;x+=64)worldImage('wall'+f,x,58,64,61,background);
+    if(f!==2)for(const [kind,x,y] of roomMap.wallProps){
+      const [w,h]=props[kind].map(n=>n*.97);
+      contact(background,x,y,w*.55,9);
       worldImage(kind,x-w/2,y-h,w,h,background);
     }
     for(const [x,y,kind] of roomMap.trim)worldImage(kind,x*32,58+y*32,32,32,background);
@@ -155,23 +162,17 @@ function drawWorldFloor() {
     background.fillStyle=light;background.fillRect(0,58,960,482);
   }
   ctx.drawImage(floorCanvas,0,0);
-  if(f===2){
-    for(let i=0;i<8;i++){
-      const x=42+i*110,y=155+i%3*111;
-      line(x,y,x+49,y,tint+'70');line(x+49,y,x+63,y+15,tint+'70');
-      const pulse=roomClock*43%49;
-      rect(x+pulse,y-1,8,2,tint);
-    }
-  }
+  if(f===2)drawCircuitLight(routes);
 }
 function drawProp(o){
+  if(roomMap.floor===3){drawBoardProp(o);return;}
   if(o.max){
     const progress=o.broken>0?Math.min(5,3+Math.floor(o.broken*9)):o.hp===o.max?0:Math.min(2,Math.ceil((1-o.hp/o.max)*2));
     const s=o.width*1.35;
     sheetFrame(o.kind,progress,o.x-s/2,o.y+10-s*104/128,s,o.height*1.42);
   }else{
     worldImage(o.kind,o.x-o.width/2,o.y+10-o.height,o.width,o.height);
-    if(o.kind==='console'||o.kind==='rack'||o.kind==='core-reactor'){
+    if(o.kind==='console'||o.kind==='rack'){
       const y=o.y-o.height*.72;
       const light=ctx.createRadialGradient(o.x,y,1,o.x,y,o.width*.46);
       light.addColorStop(0,roomMap.floor===3?tint+'35':'#58ffe039');
@@ -199,8 +200,12 @@ function drawTraps(){
         line(t.x-49,t.y,t.x+49,t.y,trapActive(t)?'#ffe3f1':'#df6174',trapActive(t)?3:1);
       }
     }else{
-      worldImage('core-pad',t.x-28,t.y-20,56,40);
-      if(age>=1.1&&age<2.7)rect(t.x-25,t.y-17,50,34,trapActive(t)?'#f95684a0':'#ee75904d');
+      const active=age>=1.9&&age<2.7;
+      const warning=age>=1.1&&age<2.7;
+      const color=warning?'#ff3e42':tint;
+      board(ctx,'pad',t.x,t.y,72,52,color);
+      glow(ctx,t.x,t.y,active?63:42,color,active?.86:warning?.52:.19);
+      if(warning)circle(t.x,t.y,active?33:24+Math.sin(age*24)*4,'#ff815e');
     }
   }
 }
@@ -256,7 +261,12 @@ function updateWorld(dt){
 }
 function drawWorldEffects(){
   if(pickup){rect(pickup.x-8,pickup.y-8,16,16,'#194952');label('+',pickup.x,pickup.y+5,16,'#9bffcc','center');}
-  for(const f of flashes)sheetFrame(f.key,Math.floor(f.t*(f.key==='spark'?24:15)),f.x-f.size/2,f.y-f.size*.67,f.size);
+  for(const f of flashes){
+    const spark=f.key==='spark',t=f.t/(spark?.25:.48);
+    const y=f.y-(spark?10:28);
+    glow(ctx,f.x,y,f.size*.76,'#ff903c',.48*(1-t));
+    sheetFrame(f.key,Math.floor(t*(spark?6:7)),f.x-f.size/2,y-f.size*(spark?.63:.60),f.size);
+  }
   ctx.save();
   for(const p of particles){
     ctx.globalAlpha=p.life/p.max;

@@ -1,8 +1,6 @@
 'use strict';
-const $=s=>document.querySelector(s), canvas=$('canvas'), ctx=canvas.getContext('2d');
-const art={}, floorNames=['Серверная','Кибер-офис','Цитадель ядра'];
-const assets=['sword','mage','bite','runner','ram','spit','boss','roza-lock','pavel-lock','roza-free','pavel-free'];
-for(const name of assets){const img=new Image();img.src='assets/'+name+'.png';art[name]=img;}
+const $=s=>document.querySelector(s), canvas=$('#arena canvas'), ctx=canvas.getContext('2d');
+const floorNames=['Серверная','Кибер-офис','Цитадель ядра'];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let passage=null,gate=0,shake=0,shock=null;
 const spells=[['∫ f(x) dx','#38dff5'],['P(A)','#c77dff'],['E=mc²','#ffbb44'],
@@ -10,34 +8,30 @@ const spells=[['∫ f(x) dx','#38dff5'],['P(A)','#c77dff'],['E=mc²','#ffbb44'],
 const enemyTiming={bite:[.25,.35],runner:[.15,.25],ram:[.7,1.2],spit:[.45,.4],boss:[.85,.85]};
 const enemyColors={bite:'#ff6556',runner:'#a8ef61',ram:'#d99d68',spit:'#b080ec',boss:'#ff795e'};
 const keys=new Set(), held=new Set();
-let hero='sword', captive='roza', screen='menu', row=0, floor=0, room=0, player, enemies=[], shots=[], sparks=[], cleared=false, paused=false, elapsed=0, tone, serial=0;
+let hero='sword', captive=null, screen='title', floor=0, room=0, player, enemies=[], shots=[], cleared=false, paused=false, elapsed=0, tone, serial=0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b)), rand=(a,b)=>a+Math.random()*(b-a);
 const aim=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const bounds={left:43,right:917,top:150,bottom:493};
-function pane(id){screen=id;for(const name of ['menu','story','arena','result'])$('#'+name).hidden=name!==id;}
+function pane(id){screen=id;for(const name of ['title','menu','story','arena','result'])$('#'+name).hidden=name!==id;}
 function menuUI(){
   document.querySelectorAll('[data-class]').forEach(b=>b.classList.toggle('chosen',b.dataset.class===hero));
-  document.querySelectorAll('[data-target]').forEach(b=>b.classList.toggle('chosen',b.dataset.target===captive));
-  $('#portrait').src='assets/'+captive+'-lock.png';
-  document.querySelectorAll('.nav').forEach(b=>b.classList.remove('nav'));
-  const focus=[$('[data-class="'+hero+'"]'),$('[data-target="'+captive+'"]'),$('#start')][row];focus.classList.add('nav');
+  for(const card of heroCards)card.setAttribute('aria-pressed',String(card.dataset.class===hero));
 }
-document.querySelectorAll('[data-class]').forEach(b=>b.onclick=()=>{hero=b.dataset.class;row=0;menuUI();});
-document.querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{captive=b.dataset.target;row=1;menuUI();});
+for(const card of heroCards)card.onclick=()=>{hero=card.dataset.class;playPreview(hero);menuUI();};
 $('#full').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{});};
-$('#again').onclick=()=>{row=0;pane('menu');menuUI();};
+$('#again').onclick=openMenu;
+function openMenu(){pane('menu');playPreview(hero);menuUI();}
+$('#play').onclick=openMenu;
 $('#start').onclick=start;
-function start(){
- const who=captive==='roza'?'принцессу Розу':'короля Павла';
- $('#legend').textContent='В полночь погасли окна кампуса. В глубине третьего этажа Сервер сорвал с себя печать и заточил '+who+' в стеклянной капсуле. По кабелям хлынули баги. В ту ночь за ключом от темницы спустился программист. '+(hero==='mage'?'На его посохе горела последняя уцелевшая формула.':'В его руке горел клинок из единиц и нулей.');
- pane('story');
-}
-$('#deploy').onclick=deploy;
+function start(){captive=Math.random()<.5?'roza':'pavel';pane('story');setStoryBeat(0,captive,hero);}
+function nextStory(){if(storyBeat===0)setStoryBeat(1,captive,hero);else deploy();}
+$('#deploy').onclick=nextStory;
+
 function deploy(){passage=null;shake=0;shock=null;floor=0;room=0;paused=false;elapsed=0;tone=coreColors[Math.floor(Math.random()*coreColors.length)];player={hp:8,x:0,y:0,dx:1,dy:0,face:1,attack:0,cd:0,skill:0,guard:0,dash:0,inv:0,walk:false,walkAge:0,combo:-1,lastSwing:-Infinity,flash:0,barrierAge:1.6};pane('arena');enter();passage={age:.4,floorChange:true,changed:true};}
 const stats={bite:[2,59,48],runner:[1,108,49],ram:[4,48,66],spit:[2,57,51],boss:[18,44,138]};
 function spawn(kind,x,y){const [hp,speed,size]=stats[kind];return{kind,x,y,hp,max:hp,speed,size,phase:'hunt',time:rand(.3,.9),angle:0,seq:0,id:++serial,flash:0,animationAge:0};}
 function enter(){
-  gate=0;shock=null;player.x=96;player.y=320;player.inv=.75;shots=[];sparks=[];cleared=false;
+  gate=0;shock=null;player.x=96;player.y=320;player.inv=.75;shots=[];cleared=false;
   player.attack=0;player.dash=0;player.guard=0;player.combo=-1;player.lastSwing=-Infinity;
   player.barrierAge=1.6;
   enterWorld(maps[floor][room],tone);
@@ -45,7 +39,9 @@ function enter(){
 }
 function finish(win){pane('result');$('#ending').textContent=win?(captive==='pavel'?'Павел спасён!':'Роза спасена!'):'Связь потеряна';
   $('#message').textContent=win?'Капсула открыта. Ядро снова под контролем.':'Баги захватили комнату. Попробуй ещё раз.';
-  $('#endingArt').src='assets/'+captive+(win?'-free':'-lock')+'.png';}
+  $('#result').dataset.ending=win?captive:'loss';
+  $('#result-state').textContent=win?'МИССИЯ ВЫПОЛНЕНА':'СИГНАЛ ПОТЕРЯН';
+  showCopy($('#result'));}
 function advance(){if(!passage)passage={age:0,floorChange:room===maps[floor].length-1,changed:false};}
 function tickPassage(dt){
  passage.age+=dt;
@@ -57,10 +53,13 @@ function tickPassage(dt){
  if(passage.age>=(passage.floorChange?2.15:.8))passage=null;
 }
 function command(key){
- if(screen==='menu'){if(key==='up'||key==='down')row=(row+(key==='up'?2:1))%3;
- else if(key==='left'||key==='right'){if(row===0)hero=hero==='mage'?'sword':'mage';if(row===1)captive=captive==='roza'?'pavel':'roza';}
- else if(key==='ok'){if(row===2){start();return;}row++;}menuUI();return;}
- if(screen==='story'){if(key==='ok')deploy();return;}
+ if(screen==='title'){if(key==='ok')openMenu();return;}
+ if(screen==='menu'){
+   if(key==='left'||key==='right'){hero=hero==='mage'?'sword':'mage';playPreview(hero);menuUI();}
+   else if(key==='ok')start();
+   return;
+ }
+ if(screen==='story'){if(key==='ok')nextStory();return;}
  if(screen==='result'){if(key==='ok')$('#again').click();return;}
  if(key==='pause'){paused=!paused;return;}if(paused||passage)return;
  if(key==='skill'&&player.skill<=0){player.skill=1.35;if(hero==='sword'){player.dash=.16;player.inv=.22;}else {player.guard=.8;player.barrierAge=0;}}
@@ -78,7 +77,8 @@ function pad(){let p;try{p=Array.from(navigator.getGamepads?.()||[]).find(x=>x?.
 function obstructed(x,y,pad=0){return Boolean(obstacleAt(x,y,pad));}
 function slide(o,angle,speed,dt){
  const dx=Math.cos(angle)*speed*dt,dy=Math.sin(angle)*speed*dt;
- const x=clamp(o.x+dx,bounds.left,bounds.right),y=clamp(o.y+dy,bounds.top,bounds.bottom);
+ const boss=o.kind==='boss';
+ const x=clamp(o.x+dx,boss?83:bounds.left,boss?877:bounds.right),y=clamp(o.y+dy,boss?192:bounds.top,bounds.bottom);
  if(!obstructed(x,o.y,9))o.x=x;
  if(!obstructed(o.x,y,9))o.y=y;
 }
@@ -154,7 +154,7 @@ function advanceAttack(dt){
 function enemyAI(e,dt){
  const d=dist(e,player), a=aim(e,player);e.time-=dt;e.flash-=dt;e.animationAge=(e.animationAge||0)+dt;e.strike=Math.max(0,(e.strike||0)-dt);
  if(e.phase==='rest'){if(e.time<=0){e.phase='hunt';e.animationAge=0;}return;}
- if(e.phase==='rush'){const oldX=e.x,oldY=e.y;slide(e,e.angle,480,dt);if(dist(e,player)<e.size*.32+13)hurt(e);if(Math.hypot(e.x-oldX,e.y-oldY)<dt*100||e.time<=0||e.x<=43||e.x>=917||e.y<=150||e.y>=493){e.phase='rest';e.time=enemyTiming[e.kind][1];flashAt(e);burst(e,'#ffc177');}return;}
+ if(e.phase==='rush'){const oldX=e.x,oldY=e.y;slide(e,e.angle,480,dt);if(dist(e,player)<e.size*.32+13)hurt(e);if(Math.hypot(e.x-oldX,e.y-oldY)<dt*100||e.time<=0||e.x<=(e.kind==='boss'?83:43)||e.x>=(e.kind==='boss'?877:917)||e.y<=(e.kind==='boss'?192:150)||e.y>=493){e.phase='rest';e.time=enemyTiming[e.kind][1];flashAt(e);burst(e,'#ffc177');}return;}
  if(e.phase==='warn'){if(e.time>0)return;
    if(e.move==='rush'){e.phase='rush';e.time=e.kind==='ram'?.5:1.25;return;}
    if(e.move==='spit')shoot(e,e.angle,false,178,'#abff72');
@@ -189,6 +189,7 @@ function update(dt,input){
  if((input.fire||keys.has('KeyZ')||keys.has('Space'))&&player.cd<=0&&player.dash<=0)attack();
  advanceAttack(dt);
  for(const e of enemies){if(e.hp>0)enemyAI(e,dt);if(screen!=='arena')return;}
+ spreadBugs(dt);
  for(const s of shots){if(s.t<=0)continue;s.age+=dt;s.t-=dt;const drift=s.type===1?Math.cos(s.age*18)*110*dt:0;s.x-=Math.sin(s.angle)*drift;s.y+=Math.cos(s.angle)*drift;s.x+=Math.cos(s.angle)*s.speed*dt;s.y+=Math.sin(s.angle)*s.speed*dt;
  const contact=obstacleAt(s.x,s.y);
  if(contact){if(s.friendly)hitProp(contact);else flashAt(s);s.t=0;if(screen!=='arena')return;continue;}
@@ -196,7 +197,6 @@ function update(dt,input){
  else if(dist(s,player)<20){hurt(s);s.t=0;if(screen!=='arena')return;}}
  updateWorld(dt);if(screen!=='arena')return;
  shots=shots.filter(s=>s.t>0&&s.x>28&&s.x<933&&s.y>130&&s.y<507);enemies=enemies.filter(e=>e.hp>0);
- for(const p of sparks){p.x+=p.vx*dt;p.y+=p.vy*dt;p.t-=dt;}sparks=sparks.filter(p=>p.t>0);
  if(!enemies.length&&!corpses.some(e=>e.kind==='boss')&&!cleared){cleared=true;shots=[];}
  if(cleared&&gate>.85&&player.x>893&&Math.abs(player.y-316)<39)advance();
 }
@@ -204,18 +204,13 @@ function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
 function line(x,y,xx,yy,color,w=2){ctx.strokeStyle=color;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(xx,yy);ctx.stroke();}
 function circle(x,y,r,color,fill=false){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);if(fill){ctx.fillStyle=color;ctx.fill();}else{ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();}}
 function label(str,x,y,size,color='#e7f2ef',align='left'){ctx.font='bold '+size+'px system-ui';ctx.textAlign=align;ctx.fillStyle=color;ctx.fillText(str,x,y);}
-function drawImg(name,x,y,w,h){const im=art[name];if(im?.complete&&im.naturalWidth)ctx.drawImage(im,x,y,w,h);}
-function sprite(name,x,y,h,face=1,bob=0,tilt=0,stride=0){const im=art[name];if(!im?.naturalWidth)return;const w=h*im.naturalWidth/im.naturalHeight;
- ctx.save();ctx.translate(Math.round(x),Math.round(y+bob));ctx.rotate(tilt);ctx.scale(face,1);const cut=Math.floor(im.height*.76),split=Math.floor(im.width/2);
- ctx.drawImage(im,0,0,im.width,cut,-w/2,-h*.7,w,h*cut/im.height);
- for(let leg=0;leg<2;leg++){const sx=leg*split,sw=leg?im.width-split:split,step=Math.round(stride*(leg?-1:1)*2);
- ctx.drawImage(im,sx,cut,sw,im.height-cut,-w/2+w*sx/im.width+step,-h*.7+h*cut/im.height,w*sw/im.width,h*(1-cut/im.height)-Math.abs(step));}ctx.restore();}
 function roomArt(){
  drawWorldFloor();drawTraps();
  // Retracting steel shutters reveal an illuminated passage beyond the east wall.
  const lift=room===maps[floor].length-1,final=floor===2&&lift;
+ if(floor===2){drawBoardGate();return;}
  rect(893,262,52,108,'#09111c');rect(898,267,44,98,'#25404a');
- if(final)drawImg(captive+(cleared?'-free':'-lock'),856,190,84,66);
+
  for(let i=0;i<5;i++){const x=900+i*8;line(x,268+i*2,x,361-i*2,'#38606a');}
  const open=Math.round(gate*46);
  for(const y of [267-open,316+open]){
@@ -232,14 +227,35 @@ function roomArt(){
 function enemyCue(e){if(e.phase!=='warn')return;const c='#ff9473';
  if(e.move==='rush'||e.move==='spit'){const len=e.move==='rush'?600:320;line(e.x,e.y,e.x+Math.cos(e.angle)*len,e.y+Math.sin(e.angle)*len,'#ff815750',e.move==='rush'?24:4);}
  else circle(e.x,e.y,e.move==='slam'?108:e.move==='ring'?75:44,c);}
+function enemyMotionEffect(e){
+ const {x,y,angle,kind,phase,strike}=e;
+ if(phase==='rush'){
+   const trail=kind==='boss'?103:66;
+   const color=kind==='boss'?'#ff7857':'#ffc37f';
+   for(let i=0;i<5;i++){
+     const along=20+i*4,side=11-i*4;
+     const xx=x-Math.cos(angle)*along+Math.sin(angle)*side;
+     const yy=y-Math.sin(angle)*along-Math.cos(angle)*side;
+     line(xx,yy,xx-Math.cos(angle)*(trail-i*11),yy-Math.sin(angle)*(trail-i*11),color+(i%2?'9a':'4d'),i%2?2:4);
+   }
+ }else if(strike>0&&e.move==='bite'){
+   ctx.beginPath();ctx.arc(x,y,30,angle-.75,angle+.75);
+   ctx.strokeStyle=kind==='runner'?'#c5ff7da5':'#ff967db5';ctx.lineWidth=3;ctx.stroke();
+ }else if(kind==='spit'&&phase==='warn'){
+   const alpha=Math.round(150+90*Math.sin(elapsed*18)).toString(16).padStart(2,'0');
+   circle(x-Math.cos(angle)*12,y-11,4,'#a8ff76'+alpha,true);
+ }
+}
 function render(){
- ctx.imageSmoothingEnabled=false;ctx.save();if(shake&&!reduced.matches)ctx.translate(Math.round(rand(-shake,shake)),Math.round(rand(-shake,shake)));roomArt();for(const e of enemies)enemyCue(e);
+ ctx.imageSmoothingEnabled=false;ctx.save();if(shake&&!reduced.matches)ctx.translate(Math.round(rand(-shake,shake)),Math.round(rand(-shake,shake)));roomArt();for(const e of enemies){enemyCue(e);enemyMotionEffect(e);}
+ for(const o of roomProps)if(!o.broken)propShadow(o);
+ for(const a of [player,...enemies])contact(ctx,a.x,a.y+10,a===player?21:a.size*.5,a===player?6:a.size*.12);
  const actors=[...enemies,...roomProps,...corpses,player].sort((a,b)=>a.y-b.y);
  for(const o of actors){
    if(o.width){drawProp(o);continue;}
    const me=o===player,dead=!me&&o.hp<=0;
    const kind=me?hero:o.kind;
-   const size=me?61:o.size;
+   const size=me?62:o.size*(kind==='boss'?1.09:1.39);
    const face=me?player.face:kind==='boss'?1:Math.cos(o.phase==='hunt'?aim(o,player):o.angle)>=0?1:-1;
    let clip='walk',age=o.animationAge||0,facing=face;
    if(me){
@@ -256,13 +272,10 @@ function render(){
      else clip='attack';
    }
    ctx.save();
-   if(!dead){
-     ctx.fillStyle='#06121970';ctx.beginPath();
-     ctx.ellipse(o.x,o.y+12,size*.37,size*.11,0,0,7);ctx.fill();
-   }
-   if(me&&o.flash>0){ctx.filter='brightness(1.7)';}
+   if(dead&&kind==='boss')ctx.globalAlpha=Math.max(0,1-o.t/1.05);
+   if(me&&o.flash>0)ctx.filter='brightness(1.7)';
    const offset=me&&o.flash>0?-face*3:0;
-   if(!drawClip(kind,clip,age,o.x+offset,o.y,size,facing))sprite(kind,o.x,o.y,size,facing);
+   drawClip(kind,clip,age,o.x+offset,o.y,size,facing);
    if(kind==='boss'&&!dead&&o.hp<=o.max/2){
      const glow=.55+.35*Math.sin(elapsed*10);
      ctx.globalAlpha=glow;
@@ -288,9 +301,8 @@ function render(){
    ctx.restore();
  }
  drawWorldEffects();
- for(const s of shots){if(s.friendly){line(s.x,s.y,s.x-Math.cos(s.angle)*15,s.y-Math.sin(s.angle)*15,s.color+'77',3);label(spells[s.type][0],s.x,s.y+5,18,s.color,'center');}else{circle(s.x,s.y,8,s.color+'55',true);circle(s.x,s.y,4,s.color,true);}}
+ for(const s of shots){glow(ctx,s.x,s.y,24,s.color,.35);if(s.friendly){line(s.x,s.y,s.x-Math.cos(s.angle)*15,s.y-Math.sin(s.angle)*15,s.color+'77',3);label(spells[s.type][0],s.x,s.y+5,18,s.color,'center');}else{circle(s.x,s.y,8,s.color+'55',true);circle(s.x,s.y,4,s.color,true);}}
  if(shock)circle(shock.x,shock.y,15+(1-shock.t/.34)*100,'#ffc38f');
- for(const p of sparks)rect(p.x,p.y,4,4,p.color);
  ctx.restore();rect(0,0,960,58,'#101a27');label('Этаж '+(floor+1)+' — Комната '+(room+1),26,29,21);label(roomMap.name,27,49,14,'#adcac7');
  for(let i=0;i<8;i++)rect(693+i*29,23,24,13,i<player.hp?'#f78378':'#314453');
  label(hero==='mage'?'Барьер':'Рывок',693,54,13);rect(765,44,154,6,'#344957');rect(765,44,154*(1-player.skill/1.35),6,'#82e1cb');
@@ -301,6 +313,6 @@ function render(){
  if(paused){rect(0,0,960,540,'#08131be8');label('Пауза',480,263,48,'#ecfff7','center');label('Esc / Start — продолжить',480,302,18,'#b3c9cf','center');}
 }
 menuUI();let last=performance.now();
-function frame(now){const dt=Math.min(.034,(now-last)/1000);last=now;const input=pad();if(screen==='arena'){if(!paused)update(dt,input);if(screen==='arena')render();}requestAnimationFrame(frame);}
+function frame(now){const dt=Math.min(.034,(now-last)/1000);last=now;const input=pad();if(screen==='arena'){if(!paused)update(dt,input);if(screen==='arena')render();}else paintPresentation(now,screen,hero,captive,reduced.matches);requestAnimationFrame(frame);}
 requestAnimationFrame(frame);
 
