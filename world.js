@@ -39,6 +39,9 @@ for(let f=0;f<3;f++){
   for(let i=0;i<4;i++)loadWorldImage('tile'+f+'-'+i);
 }
 
+for (const name of roomGateArt) loadWorldImage(name);
+for(const part of boardParts){loadWorldImage('board-'+part);loadWorldImage('led-'+part);}
+
 const coreColors=['#eb7862','#cc72ed','#63dbe5','#82db79'];
 
 let roomMap, roomClock, roomProps, traps, particles, flashes, corpses, pickup, tint, floorCanvas, routes;
@@ -121,7 +124,7 @@ function drawClip(kind,clip,age,x,y,size,face,target=ctx){
   const [duration,loop]=sequence;
   const fraction=loop?age%duration/duration:Math.min(age/duration,.999);
   const index=Math.floor(fraction*sheet.naturalWidth/sheet.naturalHeight);
-  const frameSize=size*(kind==='sword'||kind==='mage'?1.5:2.08);
+  const frameSize=actorFrameScale(kind,clip,index)*size*(kind==='sword'||kind==='mage'?1.5:2.08);
   target.save();
   target.translate(Math.round(x),Math.round(y+12));
   target.scale(face,1);
@@ -169,7 +172,7 @@ function drawProp(o){
   if(o.max){
     const progress=o.broken>0?Math.min(5,3+Math.floor(o.broken*9)):o.hp===o.max?0:Math.min(2,Math.ceil((1-o.hp/o.max)*2));
     const s=o.width*1.35;
-    sheetFrame(o.kind,progress,o.x-s/2,o.y+10-s*104/128,s,o.height*1.42);
+    sheetFrame(o.kind,progress,o.x-s/2,o.y+8-o.height*1.42*104/128,s,o.height*1.42);
   }else{
     worldImage(o.kind,o.x-o.width/2,o.y+10-o.height,o.width,o.height);
     if(o.kind==='console'||o.kind==='rack'){

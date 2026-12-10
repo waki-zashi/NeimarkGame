@@ -20,11 +20,17 @@
     <h1 id="choose-title">Выбор героя</h1>
     <div class="roster">
       <button class="hero chosen" data-class="sword">
-        <canvas width="480" height="300" aria-hidden="true"></canvas>
+        <picture class="hero-preview" aria-hidden="true">
+          <source media="(prefers-reduced-motion: reduce)" srcset="assets/menu/sword.png">
+          <img src="assets/menu/sword.gif" width="443" height="443" alt="">
+        </picture>
         <b>Мечник</b><small>Плазменный клинок и рывок</small>
       </button>
       <button class="hero" data-class="mage">
-        <canvas width="480" height="300" aria-hidden="true"></canvas>
+        <picture class="hero-preview" aria-hidden="true">
+          <source media="(prefers-reduced-motion: reduce)" srcset="assets/menu/mage.png">
+          <img src="assets/menu/mage.gif" width="443" height="443" alt="">
+        </picture>
         <b>Маг</b><small>Боевые формулы и барьер</small>
       </button>
     </div>
@@ -59,6 +65,7 @@
 <script src="maps.js"></script>
 <script src="room-art.js"></script>
 <script src="sprites.js"></script>
+<script src="actor-frames.js"></script>
 <script src="world.js"></script>
 <script src="presentation.js"></script>
 <script src="game.js"></script>

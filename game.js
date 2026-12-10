@@ -17,10 +17,10 @@ function menuUI(){
   document.querySelectorAll('[data-class]').forEach(b=>b.classList.toggle('chosen',b.dataset.class===hero));
   for(const card of heroCards)card.setAttribute('aria-pressed',String(card.dataset.class===hero));
 }
-for(const card of heroCards)card.onclick=()=>{hero=card.dataset.class;playPreview(hero);menuUI();};
+for(const card of heroCards)card.onclick=()=>{hero=card.dataset.class;menuUI();};
 $('#full').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{});};
 $('#again').onclick=openMenu;
-function openMenu(){pane('menu');playPreview(hero);menuUI();}
+function openMenu(){pane('menu');menuUI();}
 $('#play').onclick=openMenu;
 $('#start').onclick=start;
 function start(){captive=Math.random()<.5?'roza':'pavel';pane('story');setStoryBeat(0,captive,hero);}
@@ -55,7 +55,7 @@ function tickPassage(dt){
 function command(key){
  if(screen==='title'){if(key==='ok')openMenu();return;}
  if(screen==='menu'){
-   if(key==='left'||key==='right'){hero=hero==='mage'?'sword':'mage';playPreview(hero);menuUI();}
+   if(key==='left'||key==='right'){hero=hero==='mage'?'sword':'mage';menuUI();}
    else if(key==='ok')start();
    return;
  }
@@ -175,6 +175,21 @@ function enemyAI(e,dt){
  const retreat=e.kind==='spit'&&!e.corner&&d<155?Math.PI:0;
  slide(e,direction+weave+retreat,e.speed,dt);
 }
+// Keep a cluster readable while preserving charge trajectories and collision sizes.
+function spreadBugs(dt){
+  for(let i=0;i<enemies.length;i++){
+    const a=enemies[i];
+    if(a.hp<=0||a.phase!=='hunt')continue;
+    for(const b of enemies.slice(i+1)){
+      if(b.hp<=0||b.phase!=='hunt')continue;
+      const gap=dist(a,b), desired=(a.size+b.size)*.26;
+      if(gap>=desired)continue;
+      const angle=gap<.01?a.id:aim(a,b);
+      const speed=(desired-gap)*4;
+      slide(a,angle+Math.PI,speed,dt);slide(b,angle,speed,dt);
+    }
+  }
+}
 function update(dt,input){
  if(passage){tickPassage(dt);return;}
  elapsed+=dt;player.barrierAge+=dt;shake=Math.max(0,shake-30*dt);if(shock){shock.t-=dt;if(shock.t<=0)shock=null;}
@@ -206,23 +221,8 @@ function circle(x,y,r,color,fill=false){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*
 function label(str,x,y,size,color='#e7f2ef',align='left'){ctx.font='bold '+size+'px system-ui';ctx.textAlign=align;ctx.fillStyle=color;ctx.fillText(str,x,y);}
 function roomArt(){
  drawWorldFloor();drawTraps();
- // Retracting steel shutters reveal an illuminated passage beyond the east wall.
- const lift=room===maps[floor].length-1,final=floor===2&&lift;
- if(floor===2){drawBoardGate();return;}
- rect(893,262,52,108,'#09111c');rect(898,267,44,98,'#25404a');
-
- for(let i=0;i<5;i++){const x=900+i*8;line(x,268+i*2,x,361-i*2,'#38606a');}
- const open=Math.round(gate*46);
- for(const y of [267-open,316+open]){
-   ctx.save();ctx.beginPath();ctx.rect(897,267,46,98);ctx.clip();
-   rect(897,y,46,49,'#41515b');rect(900,y+4,37,40,'#303e4b');for(let i=0;i<3;i++)line(904,y+9+i*11,933,y+9+i*11,'#62717a',2);
-   ctx.restore();
- }
- const light=cleared?'#9cffe0':'#ed775d';
- for(const y of [259,368]){rect(886,y,59,6,'#17202b');rect(889,y+1,49,3,light);}
- if(cleared){for(let i=0;i<3;i++){const x=850+i*16;const c=(Math.floor(elapsed*4)%3===i)?'#dbfff0':'#54a39a';line(x,309,x+7,316,c,3);line(x+7,316,x,323,c,3);}}
- if(lift&&!final){line(909,297,918,287,light);line(918,287,927,297,light);}
-
+ if(floor===2)drawBoardGate();
+ else drawRoomGate(floor,gate,elapsed);
 }
 function enemyCue(e){if(e.phase!=='warn')return;const c='#ff9473';
  if(e.move==='rush'||e.move==='spit'){const len=e.move==='rush'?600:320;line(e.x,e.y,e.x+Math.cos(e.angle)*len,e.y+Math.sin(e.angle)*len,'#ff815750',e.move==='rush'?24:4);}
@@ -256,7 +256,7 @@ function render(){
    const me=o===player,dead=!me&&o.hp<=0;
    const kind=me?hero:o.kind;
    const size=me?62:o.size*(kind==='boss'?1.09:1.39);
-   const face=me?player.face:kind==='boss'?1:Math.cos(o.phase==='hunt'?aim(o,player):o.angle)>=0?1:-1;
+   const face=me?player.face:kind==='boss'&&o.move!=='rush'?1:Math.cos(o.phase==='hunt'?aim(o,player):o.angle)>=0?1:-1;
    let clip='walk',age=o.animationAge||0,facing=face;
    if(me){
      if(o.dash>0&&kind==='sword'){clip='dash';age=(.16-o.dash)*2;}
@@ -313,6 +313,6 @@ function render(){
  if(paused){rect(0,0,960,540,'#08131be8');label('Пауза',480,263,48,'#ecfff7','center');label('Esc / Start — продолжить',480,302,18,'#b3c9cf','center');}
 }
 menuUI();let last=performance.now();
-function frame(now){const dt=Math.min(.034,(now-last)/1000);last=now;const input=pad();if(screen==='arena'){if(!paused)update(dt,input);if(screen==='arena')render();}else paintPresentation(now,screen,hero,captive,reduced.matches);requestAnimationFrame(frame);}
+function frame(now){const dt=Math.min(.034,(now-last)/1000);last=now;const input=pad();if(screen==='arena'){if(!paused)update(dt,input);if(screen==='arena')render();}else if(screen==='story'||screen==='result')paintSceneEffects(now,screen,reduced.matches);requestAnimationFrame(frame);}
 requestAnimationFrame(frame);
 

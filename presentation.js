@@ -1,8 +1,7 @@
 'use strict';
 
 const heroCards=[...document.querySelectorAll('[data-class]')];
-const scenePaints=new Map();
-let storyBeat=0, previewAt=-Infinity, previewKind='sword';
+let storyBeat=0;
 
 function showCopy(section){
   const copy=section.querySelector('.scene-copy');
@@ -24,10 +23,6 @@ function setStoryBeat(beat,who,chosenClass){
   section.dataset.who=who;
   showCopy(section);
 }
-function playPreview(kind){
-  previewKind=kind;
-  previewAt=performance.now()/1000;
-}
 function paintSceneEffects(now,screen,reduce){
   const scene=document.querySelector('#'+screen);
   const c=scene.querySelector('canvas'),p=c.getContext('2d');
@@ -45,38 +40,4 @@ function paintSceneEffects(now,screen,reduce){
     p.fillRect(Math.floor(x),Math.floor(y),rose?3:2,i%5?2:4);
   }
   p.globalAlpha=1;
-}
-function paintPresentation(now,screen,hero,captive,reduce){
-  if(screen==='story'||screen==='result'){paintSceneEffects(now,screen,reduce);return;}
-  if(screen!=='menu'||!worldArt['sword-idle'].naturalWidth||!worldArt['mage-idle'].naturalWidth)return;
-  const time=reduce?0:now/1000;
-  const key=[Math.floor(time*30),hero,previewAt].join('/');
-  if(scenePaints.get(screen)===key)return;
-  scenePaints.set(screen,key);
-  for(const card of heroCards){
-    const kind=card.dataset.class, selected=kind===hero, mage=kind==='mage';
-    const p=card.querySelector('canvas').getContext('2d');
-    p.clearRect(0,0,480,300);
-    const color=mage?'#b894ff':'#54e6ff';
-    glow(p,240,200,153,color,selected?.24:.11);
-    contact(p,240,259,94,15);
-    const phase=(time-previewAt)%3.8;
-    const show=!reduce&&selected&&phase>=0&&phase<.62&&previewKind===kind;
-    for(let i=0;i<20;i++){
-      const t=(time*(.21+i%4*.04)+i*.381)%1;
-      p.globalAlpha=Math.sin(t*Math.PI)*(selected?.8:.33);
-      p.fillStyle=color;p.fillRect(66+(i*61)%346,262-208*t,2+i%3,2+i%3);
-    }
-    p.globalAlpha=1;
-    const clip=show?(mage?'cast':'attack0'):'idle';
-    const age=show?phase/.62*actorClips[kind][clip][0]:time;
-    const face=mage&&show?-1:1;
-    drawClip(kind,clip,age,240,245,206,face,p);
-    if(show){
-      p.font='bold 22px monospace';p.fillStyle=color;
-      p.globalAlpha=Math.sin(phase/.62*Math.PI);
-      for(let i=0;i<4;i++)p.fillText((mage?'Σπλ∫':'1010')[i],240+(mage?-1:1)*(112+phase*110+i*9),188-i*30);
-      p.globalAlpha=1;
-    }
-  }
 }

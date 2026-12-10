@@ -1,43 +1,21 @@
 'use strict';
 
-function stoneCircuit(c,x,y,width,height){
-  // The colored routes are drawn separately from the case and the floor.
-  const led=tint;
-  const x0=Math.round(x-width/2),y0=Math.round(y-height/2);
-  c.fillStyle='#080d17';c.fillRect(x0-8,y0+10,width+16,height+9);
-  c.fillStyle='#263042';c.fillRect(x0,y0,width,height);
-  c.fillStyle='#4b5870';c.fillRect(x0,y0,width,4);
-  c.fillStyle='#12192b';c.fillRect(x0+7,y0+9,width-14,height-16);
-  for(let i=0;i<9;i++){
-    const sx=x0+13+i*(width-22)/9;
-    c.fillStyle='#807c76';c.fillRect(sx,y0-7,4,10);c.fillRect(sx,y0+height-2,4,10);
-    c.fillStyle='#bc9968';c.fillRect(sx,y0-7,2,3);
-  }
-  const ix=Math.round(width*.17),iy=Math.round(height*.18);
-  c.fillStyle='#313750';c.fillRect(x0+ix,y0+iy,width-ix*2,height-iy*2);
-  c.fillStyle=led+'47';c.fillRect(x0+ix+4,y0+iy+4,width-ix*2-8,height-iy*2-8);
-  c.strokeStyle=led;c.lineWidth=2;c.strokeRect(x0+ix+4,y0+iy+4,width-ix*2-8,height-iy*2-8);
-  c.fillStyle=led+'2c';c.fillRect(x0+ix+8,y0+iy+8,width-ix*2-16,height-iy*2-16);
-  for(const [sx,sy] of [[x0+5,y0+6],[x0+width-9,y0+6],[x0+5,y0+height-10],[x0+width-9,y0+height-10]]){
-    c.fillStyle='#747786';c.fillRect(sx,sy,4,4);
-  }
-}
-
 function circuitRoutes(){
-  const [cx,cy]=roomMap.circuitNode;
+  const [cx,originY]=roomMap.circuitNode;
+  const cy=roomMap.room===3?originY-32:originY;
   const routes=[];
   for(const dir of [-1,1]){
     for(let i=0;i<5;i++){
       const y=cy+(i-2)*12;
       const end=dir<0?66:879;
       const link=cx+dir*Math.min(99+i*21,Math.abs(end-cx)-81);
-      const start=cx+dir*66;
-      const y2=y+(i<2?-1:1)*(41+i*15);
+      const start=cx+dir*(roomMap.room===3?72:22);
+      const y2=Math.max(142,y+(i<2?-1:1)*(32+i*13));
       routes.push([[start,y],[link,y],[link+dir*38,y2],[end-dir*37,y2],[end,y2+dir*19]]);
     }
     for(let i=0;i<4;i++){
-      const x=cx+dir*(15+i*19);
-      const y=cy+38+i*9;
+      const x=cx+dir*(8+i*(roomMap.room===3?14:7));
+      const y=cy+12+i*2;
       const yy=455-i*14;
       routes.push([[x,y],[x,y+39],[x+dir*(67+i*16),y+105],[x+dir*(67+i*16),yy]]);
     }
@@ -50,26 +28,63 @@ function traceLine(c,points,color,width){
   c.stroke();
 }
 function drawCircuitBase(c,routes){
-  for(const points of routes){
-    traceLine(c,points,'#101624',8);
-    traceLine(c,points,'#47536c',3);
-    const [x,y]=points.at(-1);
-    c.fillStyle='#161c2b';c.fillRect(x-14,y-7,28,14);
-    c.fillStyle='#62697a';c.fillRect(x-12,y-5,24,2);
+  c.fillStyle='#161927';c.fillRect(0,58,960,482);
+  for(let y=116;y<516;y+=49)for(let x=0;x<960;x+=49){
+    const vent=(x/49+7*(y-116)/49+room*3)%29===4;
+    board(c,vent?'vent':'panel',x+24,y+24,49,49);
+  }
+  c.fillStyle='#070b1f66';c.fillRect(0,112,960,408);
+  for(const path of routes){
+    for(let i=1;i<path.length;i++){
+      const [x,y]=path[i-1],[u,v]=path[i];
+      const length=Math.hypot(u-x,v-y);
+      c.save();c.translate(x,y);c.rotate(Math.atan2(v-y,u-x));
+      for(let d=0;d<length;d+=33){
+        const w=Math.min(33,length-d);
+        board(c,'wire',d+w/2,0,w,6);
+      }
+      c.restore();
+    }
+    const [x,y]=path.at(-1);
+    board(c,'pad',x,y,15,12);
+  }
+  for(let x=0;x<960;x+=84){
+    board(c,'wall',x+42,90,84,64);
+    if(x%168===0)board(c,'pillar',x+3,98,22,78);
+  }
+  for(const [kind,x,y] of roomMap.wallProps){
+    const [w,h]=props[kind];contact(c,x+3,y,w*.55,9);
+    board(c,kind,x,y-h*.41,w,h*.84);
   }
 }
 function drawCircuitLight(routes){
+  const boss=enemies.find(e=>e.kind==='boss');
+  const speed=boss?(boss.hp<=boss.max/2?1.8:1.28):1;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  ctx.globalAlpha=cleared?.53:1;
   routes.forEach((points,i)=>{
-    traceLine(ctx,points,tint+'37',6);
-    traceLine(ctx,points,tint+'9d',1);
-    const [x,y]=points.at(-1);rect(x-4,y-2,8,3,tint);
-    if(reduced.matches||i%2)return;
-    const t=(roomClock*.66+i*.28)%1;
-    const index=Math.min(points.length-2,Math.floor(t*(points.length-1)));
-    const u=t*(points.length-1)-index;
-    const [x0,y0]=points[index],[x1,y1]=points[index+1];
-    rect(Math.round(x0+(x1-x0)*u)-1,Math.round(y0+(y1-y0)*u)-1,3,3,'#ecfbff');
+    traceLine(ctx,points,tint+'10',9);
+    traceLine(ctx,points,tint+'40',3);
+    traceLine(ctx,points,tint+'90',1);
+    if(reduced.matches)return;
+    const segments=points.slice(1).map(([x,y],j)=>Math.hypot(x-points[j][0],y-points[j][1]));
+    const length=segments.reduce((sum,n)=>sum+n,0);
+    let at=length-(roomClock*82*speed+i*37)%length;
+    for(let j=0;j<segments.length;j++){
+      if(at>segments[j]){at-=segments[j];continue;}
+      const [x,y]=points[j],[u,v]=points[j+1];
+      const dx=(u-x)/segments[j],dy=(v-y)/segments[j],px=x+at*dx,py=y+at*dy;
+      line(px,py,px+dx*6,py+dy*6,tint,2);
+      glow(ctx,px,py,10,tint,.34);
+      rect(Math.round(px),Math.round(py),2,2,'#fff2ff');break;
+    }
   });
+  ctx.restore();
+  if(roomMap.room!==3){
+    const [x,y]=roomMap.circuitNode;
+    board(ctx,'pad',x,y,91,67,tint);
+    glow(ctx,x,y,44,tint,.18);
+  }
 }
 function officeFloor(c){
   const [l,t,r,b]=roomMap.officeZone;
