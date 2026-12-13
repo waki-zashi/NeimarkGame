@@ -1,7 +1,7 @@
 'use strict';
 
 // Floor artwork is sampled from the supplied System Core sheet.
-const boardParts = 'reactor pad cap rack power cooler console door open wall pillar panel vent box cracked broken scrap wire socket'.split(' ');
+const boardParts = ['pad','wire'];
 const lights = new Map();
 function boardReady() {
   return boardParts.every(name => worldArt['board-'+name]?.naturalWidth && worldArt['led-'+name]?.naturalWidth);
@@ -9,9 +9,12 @@ function boardReady() {
 function board(c,name,x,y,w,h,color) {
   worldImage('board-'+name,x-w/2,y-h/2,w,h,c);
   if (!color) return;
-  const mask=worldArt['led-'+name];
-  if (!mask?.naturalWidth) return;
-  const key=name+color;
+  paintLightMask(c,'led-'+name,x,y,w,h,color);
+}
+function paintLightMask(c,asset,x,y,w,h,color){
+  const mask=worldArt[asset];
+  if(!mask?.naturalWidth)return;
+  const key=asset+color;
   if (!lights.has(key)) {
     const layer=document.createElement('canvas');
     layer.width=mask.naturalWidth;
@@ -48,55 +51,34 @@ function contact(c,x,y,rx,ry) {
   c.fillStyle=grad;c.fillRect(-1,-1,2,2);c.restore();
 }
 function propShadow(o) {
+  if(o.kind==='common-sofa'){
+    contact(ctx,o.x-o.width*.15,o.y-o.height*.21,o.width*.38,10);
+    contact(ctx,o.x+o.width*.32,o.y+7,o.width*.19,10);
+    return;
+  }
   const width=o.width*(o.max?.36:.52);
   contact(ctx,o.x+6,o.y+8,width+5,Math.min(17,o.height*.21));
   if(o.height>70)contact(ctx,o.x+o.width*.12,o.y+11,width+9,13);
 }
-function drawBoardProp(o) {
-  let name=o.kind;
-  let w=o.width,h=o.height;
-  if(name==='core-reactor'){name='reactor';w=198;h=145;}
-  if(name==='energy'){
-    name=o.hp===o.max?'box':o.hp>0?'cracked':o.broken<.35?'broken':'scrap';
-    w=61;h=name==='scrap'?28:56;
-  }
-  const cy=o.y+11-h/2;
-  if(name==='reactor'||name==='cap')glow(ctx,o.x,o.y,w*.72,tint,.22);
-  board(ctx,name,o.x,cy,w,h,tint);
-}
-function drawBoardGate(){
-  const light=cleared?'#9dfedb':'#ff716c';
-  board(ctx,'open',914,315,84,86,tint);
-  if(gate<1){
-    ctx.save();ctx.globalAlpha=1-gate;
-    board(ctx,'door',914,315,84,86,light);
-    ctx.restore();
-  }
-  glow(ctx,914,319,37,light,.12+gate*.23);
-  if(cleared)for(let i=0;i<3;i++){
-    const x=863+i*12;
-    const col=(Math.floor(elapsed*5)%3===i)?'#eefff3':'#71cab5';
-    line(x,310,x+5,316,col,2);line(x+5,316,x,322,col,2);
-  }
-}
-
-const roomGateArt = ['gate-server','gate-office'];
+const roomGateArt = ['common-gate','infected-gate','core-room-gate'];
 const roomGateApertures = [
-  [[254,192],[290,155],[535,155],[570,191],[570,522],[254,522]],
-  [[232,194],[269,158],[525,158],[567,191],[567,521],[232,521]],
+  [[28,47],[39,37],[138,37],[149,48],[149,154],[28,154]],
+  [[29,46],[42,32],[139,32],[153,46],[153,119],[29,119]],
+  [[33,51],[46,38],[138,38],[151,51],[151,122],[33,122]],
 ];
 
 function drawRoomGate(floor,open,clock){
   const image=worldArt[roomGateArt[floor]];
   if(!image?.naturalWidth)return;
 
-  const left=832, width=126;
+  const width=floor===0?94:107;
+  const left=floor===0?853:843;
   const scale=width/image.naturalWidth;
   const height=image.naturalHeight*scale;
-  const top=316-height/2;
+  const top=316-height*.67;
   const aperture=roomGateApertures[floor].map(([x,y])=>[left+x*scale,top+y*scale]);
   const x1=aperture[0][0],x2=aperture[3][0],center=(x1+x2)/2,threshold=aperture[4][1];
-  const color=floor===0?'#99f46e':'#64e7fa';
+  const color=floor===0?'#99f46e':floor===2?tint:'#fb75d1';
 
   contact(ctx,left+width/2,top+height-7,width*.61,12);
   ctx.drawImage(image,left,top,width,height);
@@ -111,7 +93,7 @@ function drawRoomGate(floor,open,clock){
   const passage=ctx.createLinearGradient(0,top+22,0,threshold);
   passage.addColorStop(0,'#060c12');
   passage.addColorStop(.58,'#101c24');
-  passage.addColorStop(1,floor===0?'#274333':'#184451');
+  passage.addColorStop(1,floor===0?'#274333':'#44203f');
   ctx.fillStyle=passage;
   ctx.fillRect(x1,top,x2-x1,height);
   ctx.fillStyle=color+'3a';

@@ -28,12 +28,6 @@ function traceLine(c,points,color,width){
   c.stroke();
 }
 function drawCircuitBase(c,routes){
-  c.fillStyle='#161927';c.fillRect(0,58,960,482);
-  for(let y=116;y<516;y+=49)for(let x=0;x<960;x+=49){
-    const vent=(x/49+7*(y-116)/49+room*3)%29===4;
-    board(c,vent?'vent':'panel',x+24,y+24,49,49);
-  }
-  c.fillStyle='#070b1f66';c.fillRect(0,112,960,408);
   for(const path of routes){
     for(let i=1;i<path.length;i++){
       const [x,y]=path[i-1],[u,v]=path[i];
@@ -46,15 +40,7 @@ function drawCircuitBase(c,routes){
       c.restore();
     }
     const [x,y]=path.at(-1);
-    board(c,'pad',x,y,15,12);
-  }
-  for(let x=0;x<960;x+=84){
-    board(c,'wall',x+42,90,84,64);
-    if(x%168===0)board(c,'pillar',x+3,98,22,78);
-  }
-  for(const [kind,x,y] of roomMap.wallProps){
-    const [w,h]=props[kind];contact(c,x+3,y,w*.55,9);
-    board(c,kind,x,y-h*.41,w,h*.84);
+    worldImage('core-room-glitch-fracture',x-8,y-6,16,12,c);
   }
 }
 function drawCircuitLight(routes){
@@ -82,34 +68,11 @@ function drawCircuitLight(routes){
   ctx.restore();
   if(roomMap.room!==3){
     const [x,y]=roomMap.circuitNode;
-    board(ctx,'pad',x,y,91,67,tint);
-    glow(ctx,x,y,44,tint,.18);
+    drawCoreChip(x,y,108,76);
   }
 }
-function officeFloor(c){
-  const [l,t,r,b]=roomMap.officeZone;
-  // Glass partitions delineate the conference zone without hiding combat hazards.
-  c.fillStyle='#19455070';c.fillRect(l,t,r-l,b-t);
-  c.fillStyle='#122530';c.fillRect(l,t,r-l,12);c.fillRect(l,t,10,b-t);
-  c.fillStyle='#4d8095';c.fillRect(l,t,r-l,2);c.fillRect(l,t,2,b-t);
-  for(let x=l+39;x<r;x+=47){
-    c.fillStyle='#79c3ce45';c.fillRect(x,t+2,2,10);
-  }
-  c.fillStyle='#36556b';c.fillRect(l,b-4,r-l,2);c.fillRect(r-3,t,2,b-t);
-  const x=l+24,y=t+21;
-  c.fillStyle='#9de3ec19';c.beginPath();c.moveTo(x,y);c.lineTo(x+31,y);c.lineTo(x+78,y+45);c.lineTo(x+56,y+45);c.closePath();c.fill();
-  for(const [kind,x,y] of roomMap.floorFeatures){
-    if(kind==='plant'){
-      c.fillStyle='#081720a5';c.fillRect(x-9,y-2,23,10);
-      c.fillStyle='#78564e';c.fillRect(x-6,y-9,12,11);
-      c.fillStyle='#284944';c.fillRect(x-8,y-21,16,12);
-      c.fillStyle='#579b73';
-      for(let i=0;i<4;i++)c.fillRect(x-8+i*5,y-25+Math.abs(i-2)*4,4,14);
-    }else{
-      c.fillStyle='#101926';c.fillRect(x-28,y-16,56,19);
-      c.fillStyle='#6d4d52';c.fillRect(x-25,y-21,50,13);
-      c.fillStyle='#a57567';c.fillRect(x-25,y-20,50,3);
-      c.fillStyle='#805a5f';c.fillRect(x-22,y-13,20,10);c.fillRect(x+2,y-13,20,10);
-    }
-  }
+function drawCoreChip(x,y,width,height){
+  glow(ctx,x,y,width*.56,tint,.22);
+  worldImage('core-room-chip',x-width/2,y-height/2,width,height);
+  paintLightMask(ctx,'core-room-chip-light',x,y,width,height,tint);
 }

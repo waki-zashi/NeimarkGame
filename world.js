@@ -28,32 +28,35 @@ const props = {
   shelf:[78,70,62,24], cap:[62,57,38,23], cooler:[86,58,65,21],
   'core-reactor':[174,112,101,46],
   wood:[62,55,33,26,2], metal:[69,61,38,31,4], barrier:[87,58,62,25,4],
-  barrel:[55,55,30,27,2], energy:[60,59,32,28,2]
+  barrel:[55,55,30,27,2], energy:[60,59,32,28,2],
+  ...commonFurniture
 };
 for (const name of Object.keys(props)) {
-  if (name !== 'core-reactor' && name !== 'barrel' && name !== 'wood' && name !== 'metal' && name !== 'barrier' && name !== 'energy') loadWorldImage(name);
+  if (name !== 'core-room-terminal' && name !== 'core-reactor' && name !== 'barrel' && name !== 'wood' && name !== 'metal' && name !== 'barrier' && name !== 'energy') loadWorldImage(name);
 }
 for (const name of ['barrel','wood','metal','barrier','energy','spikes','office-laser','duct','cable','spark','explosion']) loadWorldImage(name);
-for(let f=0;f<3;f++){
+for(let f=1;f<3;f++){
   loadWorldImage('wall'+f);
   for(let i=0;i<4;i++)loadWorldImage('tile'+f+'-'+i);
 }
 
-for (const name of roomGateArt) loadWorldImage(name);
+for (const name of new Set([...commonRoomArt,...infectedRoomArt,...coreRoomArt,...roomGateArt])) loadWorldImage(name);
 for(const part of boardParts){loadWorldImage('board-'+part);loadWorldImage('led-'+part);}
 
+// Room files retain trap placements for later playtesting.
+const roomTrapsEnabled = false;
 const coreColors=['#eb7862','#cc72ed','#63dbe5','#82db79'];
 
 let roomMap, roomClock, roomProps, traps, particles, flashes, corpses, pickup, tint, floorCanvas, routes;
 function enterWorld(floorMap, color){
   roomMap=floorMap;
   roomClock=0;
-  roomProps=roomMap.props.map(([kind,x,y])=>{
+  roomProps=roomMap.props.map(([kind,x,y,variant])=>{
     const [width,height,solidWidth,solidHeight,hp]=props[kind];
     const box=solidWidth?[x-solidWidth/2,y-solidHeight/2,solidWidth,solidHeight]:null;
-    return {kind,x,y,width:width*1.25,height:height*1.25,box,hp,max:hp,broken:0};
+    return {kind,x,y,variant,width:width*1.25,height:height*1.25,box,hp,max:hp,broken:0};
   });
-  traps=roomMap.hazards.map(([kind,x,y,offset])=>({kind,x,y,offset,cycle:-1,hit:new Set()}));
+  traps=(roomTrapsEnabled?roomMap.hazards:[]).map(([kind,x,y,offset])=>({kind,x,y,offset,cycle:-1,hit:new Set()}));
   particles=[];
   flashes=[];
   corpses=[];
@@ -132,57 +135,29 @@ function drawClip(kind,clip,age,x,y,size,face,target=ctx){
   target.restore();
   return true;
 }
-function drawWorldFloor() {
-  const f=roomMap.floor-1;
+function drawWorldFloor(){
+  const floorIndex=roomMap.floor-1;
   if(!floorCanvas){
-    if(['wall'+f,'duct','cable',...[0,1,2,3].map(i=>'tile'+f+'-'+i)].some(name=>!worldArt[name].naturalWidth)){
-      rect(0,0,960,540,'#0e1722');
+    const assets=[commonRoomArt,infectedRoomArt,coreRoomArt][floorIndex];
+    if(assets.some(name=>!worldArt[name].naturalWidth)||(floorIndex===2&&!boardReady())){
+      rect(0,0,960,540,'#24232f');
       return;
     }
     floorCanvas=document.createElement('canvas');
-    floorCanvas.width=960;floorCanvas.height=540;
+    floorCanvas.width=960;
+    floorCanvas.height=540;
     const background=floorCanvas.getContext('2d');
     background.imageSmoothingEnabled=false;
-    background.fillStyle='#0e1722';background.fillRect(0,0,960,540);
-    if(f===2){
-      if(!boardReady()){floorCanvas=null;return;}
-      drawCircuitBase(background,routes);
-    }else{
-      roomMap.tiles.forEach((row,y)=>row.forEach((tile,x)=>worldImage('tile'+f+'-'+tile,x*32,58+y*32,32,32,background)));
-      if(f===1)officeFloor(background);
-    }
-    if(f!==2)for(let x=0;x<960;x+=64)worldImage('wall'+f,x,58,64,61,background);
-    if(f!==2)for(const [kind,x,y] of roomMap.wallProps){
-      const [w,h]=props[kind].map(n=>n*.97);
-      contact(background,x,y,w*.55,9);
-      worldImage(kind,x-w/2,y-h,w,h,background);
-    }
-    for(const [x,y,kind] of roomMap.trim)worldImage(kind,x*32,58+y*32,32,32,background);
-    background.fillStyle='#14202d';background.fillRect(12,510,936,14);
-    background.fillStyle='#576777';background.fillRect(14,510,934,3);
-    const light=background.createRadialGradient(458,314,120,474,319,553);
-    light.addColorStop(0,'#0000');light.addColorStop(1,'#080e20b8');
-    background.fillStyle=light;background.fillRect(0,58,960,482);
+    drawCommonFloor(background);
+    if(floorIndex===2)drawCircuitBase(background,routes);
   }
   ctx.drawImage(floorCanvas,0,0);
-  if(f===2)drawCircuitLight(routes);
+  if(roomMap.glitches)drawInfectedGlints();
+  if(floorIndex===2)drawCircuitLight(routes);
 }
 function drawProp(o){
-  if(roomMap.floor===3){drawBoardProp(o);return;}
-  if(o.max){
-    const progress=o.broken>0?Math.min(5,3+Math.floor(o.broken*9)):o.hp===o.max?0:Math.min(2,Math.ceil((1-o.hp/o.max)*2));
-    const s=o.width*1.35;
-    sheetFrame(o.kind,progress,o.x-s/2,o.y+8-o.height*1.42*104/128,s,o.height*1.42);
-  }else{
-    worldImage(o.kind,o.x-o.width/2,o.y+10-o.height,o.width,o.height);
-    if(o.kind==='console'||o.kind==='rack'){
-      const y=o.y-o.height*.72;
-      const light=ctx.createRadialGradient(o.x,y,1,o.x,y,o.width*.46);
-      light.addColorStop(0,roomMap.floor===3?tint+'35':'#58ffe039');
-      light.addColorStop(1,'#0000');ctx.fillStyle=light;
-      ctx.fillRect(o.x-o.width/2,y-o.width/2,o.width,o.width);
-    }
-  }
+  if(o.kind==='core-reactor')drawCoreChip(o.x,o.y-40,198,116);
+  else drawCommonProp(o);
 }
 function trapTime(t){return (roomClock+t.offset)%3;}
 function trapActive(t){const age=trapTime(t);return age>=1.9&&age<2.7;}
@@ -232,10 +207,11 @@ function hitProp(o,amount=1){
   flashAt(o);
   if(o.hp)return;
   o.broken=.01;
-  debris(o,o.kind==='wood'?'#d29755':'#a0b2bd');
-  if(o.kind==='wood'&&!pickup&&player.hp<8&&Math.random()<.35)pickup={x:o.x,y:o.y};
+  const wooden=o.kind==='wood'||o.kind==='common-crate';
+  debris(o,wooden?'#d29755':'#a0b2bd');
+  if(wooden&&!pickup&&player.hp<8&&Math.random()<.35)pickup={x:o.x,y:o.y};
   if(o.kind!=='barrel'&&o.kind!=='energy'){
-    gameAudio.cue(o.kind==='wood'?'world/wood-break.ogg':'world/metal-break.ogg',.38,90);
+    gameAudio.cue(wooden?'world/wood-break.ogg':'world/metal-break.ogg',.38,90);
     return;
   }
   gameAudio.cue('world/prop-explosion.ogg',.53,125);

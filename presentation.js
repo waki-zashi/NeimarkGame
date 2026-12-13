@@ -19,7 +19,7 @@ function setStoryBeat(beat,who,chosenClass){
   document.querySelector('#legend').textContent=beat
     ? 'Сервер заточил '+victim+' в капсуле 404. Пока ядро бьётся, замок не открыть. У тебя есть '+weapon+'. Спускайся.'
     : 'В полночь во всём кампусе погас свет. На третьем этаже вспыхнул алый индикатор. Сервер проснулся, и из каждого разъёма хлынули баги.';
-  document.querySelector('#deploy').textContent=beat?'Войти в серверную →':'Дальше →';
+  document.querySelector('#deploy-label').textContent=beat?'Войти в Неймарк →':'Дальше →';
   section.dataset.who=who;
   showCopy(section);
 }

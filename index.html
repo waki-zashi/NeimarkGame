@@ -11,15 +11,22 @@
 <main id="cabinet">
   <header>
     <strong><i>▧</i> НЕЙМАРК <small>/ ARCADE</small></strong>
-    <div class="header-actions">
+    <div class="cabinet-controls">
+      <span id="pad-status" role="status">Геймпад? Нажмите любую кнопку</span>
+      <button id="pad-setup" type="button" hidden>Настроить геймпад</button>
       <button id="audio-toggle" type="button" aria-label="Отключить звук" aria-pressed="false">Звук вкл.</button>
       <button id="full" type="button">⛶ &nbsp;На весь экран</button>
     </div>
   </header>
+  <dialog id="pad-dialog" aria-labelledby="pad-title">
+    <h2 id="pad-title">Настроить геймпад</h2>
+    <p id="pad-step" aria-live="polite"></p>
+    <form method="dialog"><button>Отмена</button></form>
+  </dialog>
   <section id="title" class="scene" aria-labelledby="game-title">
     <div class="scene-copy">
       <h1 id="game-title">БАГИ<br>ЯДРА</h1>
-      <button id="play" class="main-button">Играть <span>▶</span></button>
+      <button id="play" class="main-button">Играть <span data-pad-action="ok">Enter</span></button>
     </div>
   </section>
   <section id="menu" class="scene" hidden aria-labelledby="choose-title">
@@ -40,8 +47,8 @@
         <b>Маг</b><small>Боевые формулы и барьер</small>
       </button>
     </div>
-    <button id="start" class="main-button">Начать миссию <span>▶</span></button>
-    <footer>← → выбрать героя &nbsp; · &nbsp; Enter / A начать</footer>
+    <button id="start" class="main-button">Начать миссию <span data-pad-action="ok">Enter</span></button>
+    <footer id="menu-hint">← → — выбор героя · Enter — начать</footer>
   </section>
   <section id="story" class="scene narrative" hidden aria-labelledby="story-title">
     <canvas class="scene-fx" width="640" height="360" aria-hidden="true"></canvas>
@@ -50,13 +57,13 @@
       <h1 id="story-title">Ночь захвата</h1>
       <p id="legend"></p>
       <div class="scene-actions">
-        <button id="deploy" class="main-button">Далее</button>
+        <button id="deploy" class="main-button"><span id="deploy-label">Далее</span><span data-pad-action="ok">Enter</span></button>
       </div>
     </div>
   </section>
   <section id="arena" hidden>
     <canvas width="960" height="540" aria-label="Игровая арена"></canvas>
-    <footer>WASD / стрелки — движение &nbsp; · &nbsp; Z / пробел — атака &nbsp; · &nbsp; X / Shift — способность &nbsp; · &nbsp; Esc — пауза</footer>
+    <footer id="arena-hint">WASD / стрелки — движение · Z / пробел — атака · X / Shift — способность · Esc — пауза</footer>
   </section>
   <section id="result" class="scene narrative" hidden aria-labelledby="ending">
     <canvas class="scene-fx" width="640" height="360" aria-hidden="true"></canvas>
@@ -64,7 +71,7 @@
       <span class="tag" id="result-state"></span>
       <h1 id="ending"></h1>
       <p id="message"></p>
-      <button id="again" class="main-button">К выбору героя <span>↵</span></button>
+      <button id="again" class="main-button">К выбору героя <span data-pad-action="ok">Enter</span></button>
     </div>
   </section>
 </main>
@@ -74,8 +81,10 @@
 <script src="actor-frames.js"></script>
 <script src="assets/audio/music/fon-loop.js"></script>
 <script src="audio.js"></script>
+<script src="common-room.js"></script>
 <script src="world.js"></script>
 <script src="presentation.js"></script>
+<script src="controller.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
