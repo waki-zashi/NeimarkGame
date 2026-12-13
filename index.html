@@ -9,7 +9,13 @@
 </head>
 <body>
 <main id="cabinet">
-  <header><strong><i>▧</i> НЕЙМАРК <small>/ ARCADE</small></strong><button id="full">⛶ &nbsp;На весь экран</button></header>
+  <header>
+    <strong><i>▧</i> НЕЙМАРК <small>/ ARCADE</small></strong>
+    <div class="header-actions">
+      <button id="audio-toggle" type="button" aria-label="Отключить звук" aria-pressed="false">Звук вкл.</button>
+      <button id="full" type="button">⛶ &nbsp;На весь экран</button>
+    </div>
+  </header>
   <section id="title" class="scene" aria-labelledby="game-title">
     <div class="scene-copy">
       <h1 id="game-title">БАГИ<br>ЯДРА</h1>
@@ -66,6 +72,8 @@
 <script src="room-art.js"></script>
 <script src="sprites.js"></script>
 <script src="actor-frames.js"></script>
+<script src="assets/audio/music/fon-loop.js"></script>
+<script src="audio.js"></script>
 <script src="world.js"></script>
 <script src="presentation.js"></script>
 <script src="game.js"></script>

@@ -6,7 +6,7 @@ function loadWorldImage(name) {
   worldArt[name].src = 'assets/arcade/' + name + '.png';
 }
 const actorClips = {
-  sword: {idle:[.33,1],walk:[.66,1],dash:[.32,0],attack0:[.31,0],attack1:[.33,0],attack2:[.41,0]},
+  sword: {idle:[.33,1],walk:[.66,1],dash:[.32,0],attack0:[.22,0],attack1:[.24,0],attack2:[.29,0]},
   mage: {idle:[.33,1],walk:[.66,1],cast:[.33,0]},
   bite: {walk:[.8,1],attack:[.55,0],hit:[.15,0],death:[.5,0]},
   runner: {walk:[.4,1],attack:[.35,0],hit:[.12,0],death:[.4,0]},
@@ -234,7 +234,11 @@ function hitProp(o,amount=1){
   o.broken=.01;
   debris(o,o.kind==='wood'?'#d29755':'#a0b2bd');
   if(o.kind==='wood'&&!pickup&&player.hp<8&&Math.random()<.35)pickup={x:o.x,y:o.y};
-  if(o.kind!=='barrel'&&o.kind!=='energy')return;
+  if(o.kind!=='barrel'&&o.kind!=='energy'){
+    gameAudio.cue(o.kind==='wood'?'world/wood-break.ogg':'world/metal-break.ogg',.38,90);
+    return;
+  }
+  gameAudio.cue('world/prop-explosion.ogg',.53,125);
   flashAt(o,'explosion',136);
   shake=Math.max(shake,7);
   for(const other of roomProps)if(other!==o&&dist(o,other)<99)hitProp(other,2);
@@ -247,7 +251,13 @@ function updateWorld(dt){
   for(const t of traps){
     const cycle=Math.floor((roomClock+t.offset)/3);
     if(cycle!==t.cycle){t.cycle=cycle;t.hit.clear();}
-    if(cleared||!trapActive(t))continue;
+    if(cleared)continue;
+    if(t.kind!=='spikes'){
+      const age=trapTime(t);
+      if(age>=1.1&&age-dt<1.1)gameAudio.cue('traps/'+t.kind+'-warn.ogg',.26,140);
+      if(age>=1.9&&age-dt<1.9)gameAudio.cue('traps/'+t.kind+'-active.ogg',.32,140);
+    }
+    if(!trapActive(t))continue;
     const rx=t.kind==='laser'?51:30,ry=t.kind==='laser'?11:18;
     for(const o of [player,...enemies]){
       if(o.hp<=0||Math.abs(o.x-t.x)>rx||Math.abs(o.y-t.y)>ry||t.hit.has(o))continue;
@@ -255,7 +265,10 @@ function updateWorld(dt){
       if(o===player)hurt(t);else damage(o);
     }
   }
-  if(pickup&&dist(pickup,player)<26){player.hp=Math.min(8,player.hp+1);pickup=null;}
+  if(player.hp>0&&pickup&&dist(pickup,player)<26){player.hp=Math.min(8,player.hp+1);pickup=null;gameAudio.cue('world/heal-pickup.ogg',.47);}
+  tickEffects(dt);
+}
+function tickEffects(dt){
   for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;}
   for(const fx of [...flashes,...corpses])fx.t+=dt;
   particles=particles.filter(p=>p.life>0);

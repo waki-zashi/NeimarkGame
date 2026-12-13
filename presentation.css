@@ -8,6 +8,7 @@
 body { background:#080d17; color:var(--paper); }
 main { width:min(1250px,96vw); }
 header { border-color:#27394b; }
+.header-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
 .scene {
   position:relative; isolation:isolate; display:grid; overflow:hidden;
   min-height:min(56vw,66vh); margin-top:12px;

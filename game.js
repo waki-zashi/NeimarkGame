@@ -1,4 +1,6 @@
 'use strict';
+
+const heroDeathDuration=1.2;
 const $=s=>document.querySelector(s), canvas=$('#arena canvas'), ctx=canvas.getContext('2d');
 const floorNames=['Серверная','Кибер-офис','Цитадель ядра'];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -17,17 +19,22 @@ function menuUI(){
   document.querySelectorAll('[data-class]').forEach(b=>b.classList.toggle('chosen',b.dataset.class===hero));
   for(const card of heroCards)card.setAttribute('aria-pressed',String(card.dataset.class===hero));
 }
-for(const card of heroCards)card.onclick=()=>{hero=card.dataset.class;menuUI();};
+function chooseHero(nextHero){
+  if(hero!==nextHero)gameAudio.cue('ui/select.ogg',.28);
+  hero=nextHero;
+  menuUI();
+}
+for(const card of heroCards)card.onclick=()=>chooseHero(card.dataset.class);
 $('#full').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{});};
 $('#again').onclick=openMenu;
-function openMenu(){pane('menu');menuUI();}
+function openMenu(){gameAudio.cue('ui/confirm.ogg',.26);pane('menu');menuUI();}
 $('#play').onclick=openMenu;
 $('#start').onclick=start;
-function start(){captive=Math.random()<.5?'roza':'pavel';pane('story');setStoryBeat(0,captive,hero);}
-function nextStory(){if(storyBeat===0)setStoryBeat(1,captive,hero);else deploy();}
+function start(){gameAudio.cue('ui/confirm.ogg',.26);captive=Math.random()<.5?'roza':'pavel';pane('story');setStoryBeat(0,captive,hero);}
+function nextStory(){if(storyBeat===0){gameAudio.cue('ui/confirm.ogg',.26);setStoryBeat(1,captive,hero);}else deploy();}
 $('#deploy').onclick=nextStory;
 
-function deploy(){passage=null;shake=0;shock=null;floor=0;room=0;paused=false;elapsed=0;tone=coreColors[Math.floor(Math.random()*coreColors.length)];player={hp:8,x:0,y:0,dx:1,dy:0,face:1,attack:0,cd:0,skill:0,guard:0,dash:0,inv:0,walk:false,walkAge:0,combo:-1,lastSwing:-Infinity,flash:0,barrierAge:1.6};pane('arena');enter();passage={age:.4,floorChange:true,changed:true};}
+function deploy(){passage=null;shake=0;shock=null;floor=0;room=0;paused=false;elapsed=0;tone=coreColors[Math.floor(Math.random()*coreColors.length)];player={hp:8,x:0,y:0,dx:1,dy:0,face:1,attack:0,cd:0,skill:0,guard:0,dash:0,inv:0,walk:false,walkAge:0,combo:-1,lastSwing:-Infinity,flash:0,barrierAge:1.6};pane('arena');enter();passage={age:.4,floorChange:true,changed:true};gameAudio.startArena();gameAudio.cue('world/floor-transition.ogg',.48);}
 const stats={bite:[2,59,48],runner:[1,108,49],ram:[4,48,66],spit:[2,57,51],boss:[18,44,138]};
 function spawn(kind,x,y){const [hp,speed,size]=stats[kind];return{kind,x,y,hp,max:hp,speed,size,phase:'hunt',time:rand(.3,.9),angle:0,seq:0,id:++serial,flash:0,animationAge:0};}
 function enter(){
@@ -37,7 +44,7 @@ function enter(){
   enterWorld(maps[floor][room],tone);
   enemies=roomMap.enemies.map(([kind,x,y])=>spawn(kind,x,y));
 }
-function finish(win){pane('result');$('#ending').textContent=win?(captive==='pavel'?'Павел спасён!':'Роза спасена!'):'Связь потеряна';
+function finish(win){gameAudio.leaveArena();gameAudio.cue(win?'ui/victory.wav':'ui/defeat.wav',.57);pane('result');$('#ending').textContent=win?(captive==='pavel'?'Павел спасён!':'Роза спасена!'):'Связь потеряна';
   $('#message').textContent=win?'Капсула открыта. Ядро снова под контролем.':'Баги захватили комнату. Попробуй ещё раз.';
   $('#result').dataset.ending=win?captive:'loss';
   $('#result-state').textContent=win?'МИССИЯ ВЫПОЛНЕНА':'СИГНАЛ ПОТЕРЯН';
@@ -49,25 +56,30 @@ function tickPassage(dt){
    if(floor===maps.length-1&&room===maps[floor].length-1){passage=null;finish(true);return;}
    if(++room===maps[floor].length){room=0;floor++;player.hp=Math.min(8,player.hp+3);}
    enter();passage.changed=true;
+   if(passage.floorChange)gameAudio.cue('world/floor-transition.ogg',.48);
  }
  if(passage.age>=(passage.floorChange?2.15:.8))passage=null;
 }
 function command(key){
  if(screen==='title'){if(key==='ok')openMenu();return;}
  if(screen==='menu'){
-   if(key==='left'||key==='right'){hero=hero==='mage'?'sword':'mage';menuUI();}
+   if(key==='left'||key==='right')chooseHero(hero==='mage'?'sword':'mage');
    else if(key==='ok')start();
    return;
  }
  if(screen==='story'){if(key==='ok')nextStory();return;}
  if(screen==='result'){if(key==='ok')$('#again').click();return;}
- if(key==='pause'){paused=!paused;return;}if(paused||passage)return;
- if(key==='skill'&&player.skill<=0){player.skill=1.35;if(hero==='sword'){player.dash=.16;player.inv=.22;}else {player.guard=.8;player.barrierAge=0;}}
+ if(key==='pause'){paused=!paused;gameAudio.setPaused(paused);return;}if(paused||passage||player.hp<=0)return;
+ if(key==='skill'&&player.skill<=0){
+   player.skill=1.35;
+   if(hero==='sword'){player.dash=.16;player.inv=.22;gameAudio.cue('hero/dash.ogg');}
+   else{player.guard=.8;player.barrierAge=0;gameAudio.cue('hero/shield-on.ogg');}
+ }
 }
 const bindings={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Enter:'ok',Space:'ok',KeyZ:'ok',KeyX:'skill',ShiftLeft:'skill',ShiftRight:'skill',Escape:'pause'};
-onkeydown=e=>{const action=bindings[e.code];if(!action||e.altKey||e.ctrlKey||e.metaKey)return;e.preventDefault();keys.add(e.code);if(!e.repeat)command(action);};
+onkeydown=e=>{const action=bindings[e.code];if(!action||e.altKey||e.ctrlKey||e.metaKey)return;if(e.target.id==='audio-toggle'&&(e.code==='Enter'||e.code==='Space'))return;e.preventDefault();keys.add(e.code);if(!e.repeat)command(action);};
 onkeyup=e=>keys.delete(e.code);
-onblur=()=>{keys.clear();if(screen==='arena')paused=true;};
+onblur=()=>{keys.clear();if(screen==='arena'&&!paused){paused=true;gameAudio.setPaused(true,false);}};
 function pad(){let p;try{p=Array.from(navigator.getGamepads?.()||[]).find(x=>x?.connected);}catch{} const down=i=>!!p?.buttons[i]?.pressed;
  const axis=i=>Math.abs(p?.axes[i]||0)>.24?p.axes[i]:0;
  const x=axis(0)+Number(down(15))-Number(down(14)),y=axis(1)+Number(down(13))-Number(down(12));
@@ -83,15 +95,23 @@ function slide(o,angle,speed,dt){
  if(!obstructed(o.x,y,9))o.y=y;
 }
 function burst(o,color){debris(o,color,8);}
+const enemyHits=['enemies/enemy-hit-2.mp3','enemies/enemy-hit-3.mp3'];
+let nextEnemyHit=0;
 function damage(e){
  if(e.hp<=0)return;
  e.hp--;
+ if(gameAudio.cue(enemyHits[nextEnemyHit],.38,80,'enemy-hit')){
+   nextEnemyHit=(nextEnemyHit+1)%enemyHits.length;
+ }
  e.flash=e.kind==='boss'?.20:actorClips[e.kind].hit[0];
  debris(e,enemyColors[e.kind],e.hp?5:19);
  flashAt(e);
  if(!e.hp){
    corpses.push({...e,t:0});
-   if(e.kind==='boss'){for(const shot of shots)shot.t=0;flashAt(e,'explosion',164);shake=11;}
+   if(e.kind==='boss'){
+     gameAudio.cue('boss/death.wav',.49);
+     for(const shot of shots)shot.t=0;flashAt(e,'explosion',164);shake=11;
+   }else gameAudio.cue('enemies/enemy-death.wav',.34,110);
  }
 }
 function hurt(source=player){
@@ -101,10 +121,18 @@ function hurt(source=player){
    const spot={x:player.x+Math.cos(angle)*29,y:player.y+Math.sin(angle)*29};
    debris(spot,'#72eadf');
    flashAt(spot);
+   gameAudio.cue('hero/shield-block.ogg',.49,120);
    return;
  }
  player.hp--;shake=Math.max(shake,5);player.inv=1;player.flash=.18;
- burst(player,'#ff836e');if(player.hp<=0)finish(false);
+ gameAudio.cue('hero/player-hurt.ogg',.56);
+ burst(player,'#ff836e');if(player.hp<=0){
+   player.deathAge=0;
+   player.walk=false;
+   player.attack=player.dash=0;
+   player.barrierAge=2;
+   shock=null;
+ }
 }
 function shoot(o,angle,friendly,speed,color){
  const type=friendly?Math.floor(Math.random()*spells.length):-1;
@@ -143,6 +171,7 @@ function advanceAttack(dt){
  if(!player.pendingHit||progress<(hero==='mage'?.47:.43))return;
  player.pendingHit=false;
  if(hero==='mage'){shoot(player,player.swing,true,410,'#72fce7');return;}
+ gameAudio.cue('hero/sword-swing.mp3',.60);
  const solids=solidProps();
  const reach=player.combo===2?76:65;
  const inArc=o=>Math.cos(aim(player,o)-player.swing)>.12;
@@ -154,12 +183,13 @@ function advanceAttack(dt){
 function enemyAI(e,dt){
  const d=dist(e,player), a=aim(e,player);e.time-=dt;e.flash-=dt;e.animationAge=(e.animationAge||0)+dt;e.strike=Math.max(0,(e.strike||0)-dt);
  if(e.phase==='rest'){if(e.time<=0){e.phase='hunt';e.animationAge=0;}return;}
- if(e.phase==='rush'){const oldX=e.x,oldY=e.y;slide(e,e.angle,480,dt);if(dist(e,player)<e.size*.32+13)hurt(e);if(Math.hypot(e.x-oldX,e.y-oldY)<dt*100||e.time<=0||e.x<=(e.kind==='boss'?83:43)||e.x>=(e.kind==='boss'?877:917)||e.y<=(e.kind==='boss'?192:150)||e.y>=493){e.phase='rest';e.time=enemyTiming[e.kind][1];flashAt(e);burst(e,'#ffc177');}return;}
+ if(e.phase==='rush'){const oldX=e.x,oldY=e.y;slide(e,e.angle,480,dt);if(dist(e,player)<e.size*.32+13)hurt(e);if(Math.hypot(e.x-oldX,e.y-oldY)<dt*100||e.time<=0||e.x<=(e.kind==='boss'?83:43)||e.x>=(e.kind==='boss'?877:917)||e.y<=(e.kind==='boss'?192:150)||e.y>=493){e.phase='rest';e.time=enemyTiming[e.kind][1];flashAt(e);burst(e,'#ffc177');if(screen==='arena')gameAudio.cue('enemies/ram-impact.wav',.39);}return;}
  if(e.phase==='warn'){if(e.time>0)return;
-   if(e.move==='rush'){e.phase='rush';e.time=e.kind==='ram'?.5:1.25;return;}
-   if(e.move==='spit')shoot(e,e.angle,false,178,'#abff72');
-   if(e.move==='ring')for(let i=0;i<10;i++)shoot(e,e.angle+i*Math.PI/5,false,136,'#ff9762');
-   if(e.move==='slam'){shake=9;shock={x:e.x,y:e.y,t:.34};}
+   if(e.move==='rush'){gameAudio.cue(e.kind==='ram'?'enemies/ram-start.wav':'boss/charge-start.wav',.38);e.phase='rush';e.time=e.kind==='ram'?.5:1.25;return;}
+   if(e.move==='spit'){gameAudio.cue('enemies/spit-shot.ogg',.31);shoot(e,e.angle,false,178,'#abff72');}
+   if(e.move==='ring'){gameAudio.cue('boss/ring-fire.wav',.45);for(let i=0;i<10;i++)shoot(e,e.angle+i*Math.PI/5,false,136,'#ff9762');}
+   if(e.move==='slam'){gameAudio.cue('boss/slam.wav',.48);shake=9;shock={x:e.x,y:e.y,t:.34};}
+   if(e.move==='bite')gameAudio.cue('enemies/bite.wav',.30,110);
    if(e.move==='slam'||e.move==='bite'){if(d<(e.move==='slam'?108:49)&&pathClear(e,player,solidProps()))hurt(e);burst(e,'#ffc277');}
    e.strike=.20;e.phase='rest';e.time=enemyTiming[e.kind][1];return;}
  const trigger={bite:39,runner:41,ram:285,spit:310,boss:350}[e.kind];
@@ -191,9 +221,20 @@ function spreadBugs(dt){
   }
 }
 function update(dt,input){
+ if(player.hp<=0){
+   player.deathAge+=dt;
+   shake=Math.max(0,shake-35*dt);
+   tickEffects(dt);
+   if(player.deathAge>=heroDeathDuration)finish(false);
+   return;
+ }
  if(passage){tickPassage(dt);return;}
  elapsed+=dt;player.barrierAge+=dt;shake=Math.max(0,shake-30*dt);if(shock){shock.t-=dt;if(shock.t<=0)shock=null;}
- if(cleared)gate=Math.min(1,gate+dt*2.7);
+ if(cleared){
+   const nextGate=Math.min(1,gate+dt*2.7);
+   if(gate<=.85&&nextGate>.85)gameAudio.cue('world/gate-open.ogg',.44);
+   gate=nextGate;
+ }
  for(const k of ['attack','cd','skill','guard','dash','inv','flash'])player[k]=Math.max(0,player[k]-dt);
  const pressed=(a,b)=>Number(keys.has(a)||keys.has(b));
  const x=input.x+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft'),y=input.y+pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp');
@@ -203,16 +244,16 @@ function update(dt,input){
  if(player.walk||player.dash>0)slide(player,Math.atan2(player.dy,player.dx),player.dash>0?570:204,dt);
  if((input.fire||keys.has('KeyZ')||keys.has('Space'))&&player.cd<=0&&player.dash<=0)attack();
  advanceAttack(dt);
- for(const e of enemies){if(e.hp>0)enemyAI(e,dt);if(screen!=='arena')return;}
+ for(const e of enemies){if(e.hp>0)enemyAI(e,dt);if(screen!=='arena'||player.hp<=0)return;}
  spreadBugs(dt);
  for(const s of shots){if(s.t<=0)continue;s.age+=dt;s.t-=dt;const drift=s.type===1?Math.cos(s.age*18)*110*dt:0;s.x-=Math.sin(s.angle)*drift;s.y+=Math.cos(s.angle)*drift;s.x+=Math.cos(s.angle)*s.speed*dt;s.y+=Math.sin(s.angle)*s.speed*dt;
  const contact=obstacleAt(s.x,s.y);
- if(contact){if(s.friendly)hitProp(contact);else flashAt(s);s.t=0;if(screen!=='arena')return;continue;}
+ if(contact){if(s.friendly)hitProp(contact);else flashAt(s);s.t=0;if(screen!=='arena'||player.hp<=0)return;continue;}
  if(s.friendly){const hit=enemies.find(e=>e.hp>0&&!s.hits.has(e.id)&&dist(e,s)<e.size*.33+6);if(hit){damage(hit);s.hits.add(hit.id);if(s.type!==2||s.hits.size>=2)s.t=0;}}
- else if(dist(s,player)<20){hurt(s);s.t=0;if(screen!=='arena')return;}}
- updateWorld(dt);if(screen!=='arena')return;
+ else if(dist(s,player)<20){hurt(s);s.t=0;if(screen!=='arena'||player.hp<=0)return;}}
+ updateWorld(dt);if(screen!=='arena'||player.hp<=0)return;
  shots=shots.filter(s=>s.t>0&&s.x>28&&s.x<933&&s.y>130&&s.y<507);enemies=enemies.filter(e=>e.hp>0);
- if(!enemies.length&&!corpses.some(e=>e.kind==='boss')&&!cleared){cleared=true;shots=[];}
+ if(!enemies.length&&!corpses.some(e=>e.kind==='boss')&&!cleared){cleared=true;shots=[];gameAudio.cue('world/room-cleared.ogg',.42);}
  if(cleared&&gate>.85&&player.x>893&&Math.abs(player.y-316)<39)advance();
 }
 function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
@@ -246,10 +287,36 @@ function enemyMotionEffect(e){
    circle(x-Math.cos(angle)*12,y-11,4,'#a8ff76'+alpha,true);
  }
 }
+function drawFallenHero(o,kind,size,facing){
+ const t=o.deathAge*1.05/heroDeathDuration, motion=!reduced.matches;
+ const fall=clamp((t-.08)/.36,0,1);
+ const tilt=fall*fall;
+ const x=o.x-(motion?o.face*12*fall:0), y=o.y+12;
+ ctx.save();
+ ctx.globalAlpha=clamp((.93-t)/.4,0,1);
+ if(motion){
+   if(t<.09)ctx.filter='brightness(2)';
+   ctx.translate(x,y-7*tilt-5*Math.sin(Math.PI*fall));
+   ctx.rotate(-o.face*tilt*1.48);
+   ctx.translate(-o.x,-y);
+ }
+ drawClip(kind,'idle',0,o.x,o.y,size,facing);
+ ctx.restore();
+ if(!motion)return;
+ const u=clamp((t-.42)/.58,0,1);
+ ctx.save();
+ ctx.globalAlpha=Math.sin(Math.PI*u);
+ for(let i=0;i<18;i++){
+   const px=x-o.face*(i*17%39)+Math.sin(i*7)*u*14;
+   const py=y-4-(i*11%13)-u*(20+i*19%35);
+   rect(Math.round(px),Math.round(py),i%3+2,i%3+2,i%3?'#ff9576':'#fff0c8');
+ }
+ ctx.restore();
+}
 function render(){
  ctx.imageSmoothingEnabled=false;ctx.save();if(shake&&!reduced.matches)ctx.translate(Math.round(rand(-shake,shake)),Math.round(rand(-shake,shake)));roomArt();for(const e of enemies){enemyCue(e);enemyMotionEffect(e);}
  for(const o of roomProps)if(!o.broken)propShadow(o);
- for(const a of [player,...enemies])contact(ctx,a.x,a.y+10,a===player?21:a.size*.5,a===player?6:a.size*.12);
+ for(const a of [player,...enemies])if(a!==player||player.hp>0||player.deathAge<heroDeathDuration*.6/1.05)contact(ctx,a.x,a.y+10,a===player?21:a.size*.5,a===player?6:a.size*.12);
  const actors=[...enemies,...roomProps,...corpses,player].sort((a,b)=>a.y-b.y);
  for(const o of actors){
    if(o.width){drawProp(o);continue;}
@@ -258,6 +325,10 @@ function render(){
    const size=me?62:o.size*(kind==='boss'?1.09:1.39);
    const face=me?player.face:kind==='boss'&&o.move!=='rush'?1:Math.cos(o.phase==='hunt'?aim(o,player):o.angle)>=0?1:-1;
    let clip='walk',age=o.animationAge||0,facing=face;
+   if(me&&o.hp<=0){
+     drawFallenHero(o,kind,size,kind==='sword'?face:-face);
+     continue;
+   }
    if(me){
      if(o.dash>0&&kind==='sword'){clip='dash';age=(.16-o.dash)*2;}
      else if(o.attack>0){clip=kind==='sword'?'attack'+o.combo:'cast';age=o.attackLength-o.attack;}
@@ -272,7 +343,7 @@ function render(){
      else clip='attack';
    }
    ctx.save();
-   if(dead&&kind==='boss')ctx.globalAlpha=Math.max(0,1-o.t/1.05);
+   if(dead)ctx.globalAlpha=clamp((1-o.t/actorClips[kind].death[0])*3,0,1);
    if(me&&o.flash>0)ctx.filter='brightness(1.7)';
    const offset=me&&o.flash>0?-face*3:0;
    drawClip(kind,clip,age,o.x+offset,o.y,size,facing);
