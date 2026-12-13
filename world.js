@@ -1,27 +1,41 @@
 'use strict';
 
 const worldArt = {};
-function loadWorldImage(name) {
+function loadWorldImage(name,file=name) {
   worldArt[name] = new Image();
-  worldArt[name].src = 'assets/arcade/' + name + '.png';
+  worldArt[name].src = 'assets/arcade/' + file + '.png';
 }
 const actorClips = {
   sword: {idle:[.33,1],walk:[.66,1],dash:[.32,0],attack0:[.22,0],attack1:[.24,0],attack2:[.29,0]},
-  mage: {idle:[.33,1],walk:[.66,1],cast:[.33,0]},
+  mage: {
+    idle:[.33,1],walk:[.44,1],cast0:[.33,0],cast1:[.33,0],cast2:[.33,0],
+    barrierOn:[.24,0],barrierHold:[.33,1],barrierOff:[.37,0]
+  },
   bite: {walk:[.8,1],attack:[.55,0],hit:[.15,0],death:[.5,0]},
   runner: {walk:[.4,1],attack:[.35,0],hit:[.12,0],death:[.4,0]},
   ram: {walk:[1,1],attack:[.7,0],hit:[.2,0],death:[.8,0]},
   spit: {walk:[.8,1],attack:[.75,0],hit:[.15,0],death:[.6,0]},
-  boss: {idle:[.5,1],walk:[.67,1],rush:[1.1,0],slam:[1.05,0],ring:[1.05,0],hit:[.20,0],death:[1.15,0]}
+  boss: {idle:[1.6,1],walk:[.8,1],rush:[1,0],slam:[1,0],ring:[1.05,0],hit:[.4,0],death:[1.65,0]}
+};
+// New boss sheets share a ground anchor, with room in each frame for attack effects.
+const bossAtlas = {
+  cell: 512, columns: 6, ground: 336,
+  frames: {idle:24, walk:12, rush:40, slam:24, hit:12, death:32}
 };
 for (const [kind, clips] of Object.entries(actorClips)) {
   for (const clip of Object.keys(clips)) {
-    const clean=kind==='boss'||(clip==='attack'&&kind!=='sword'&&kind!=='mage');
     const key=kind+'-'+clip;
-    worldArt[key]=new Image();
-    worldArt[key].src='assets/arcade/'+key+(clean?'-clear':'')+'.png';
+    const suffix=kind==='boss'?(bossAtlas.frames[clip]?'-v2':'-clear'):kind==='sword'?'':'-sheet';
+    loadWorldImage(key,key+suffix);
   }
 }
+const mageFlightArt=[
+  ['mage-bolt','mage-trail'],
+  ['mage-bolt1-flight','mage-trail1-flight'],
+  ['mage-bolt2-flight','mage-trail2-flight']
+];
+for(const name of [...mageFlightArt.flat(),'mage-cast-fx0','mage-cast-fx1','mage-cast-fx2',
+  'mage-barrier-fx','bite-strike-fx','runner-dash-fx','ram-crash-fx','spit-bolt','bug-dissolve-fx']) loadWorldImage(name);
 const props = {
   rack:[105,60,90,25], fan:[67,53], console:[112,74,87,27],
   monitor:[62,61,44,22], power:[55,70,37,23], coil:[63,47],
@@ -126,12 +140,28 @@ function drawClip(kind,clip,age,x,y,size,face,target=ctx){
   if(!sheet?.naturalWidth)return false;
   const [duration,loop]=sequence;
   const fraction=loop?age%duration/duration:Math.min(age/duration,.999);
+  const count=kind==='boss'&&bossAtlas.frames[clip];
+  if(count){
+    const {cell,columns,ground}=bossAtlas;
+    const index=Math.floor(fraction*count);
+    const frameSize=size*2.08;
+    target.save();
+    target.translate(Math.round(x),Math.round(y+12));
+    target.scale(face,1);
+    target.drawImage(sheet,(index%columns)*cell,Math.floor(index/columns)*cell,cell,cell,
+      -frameSize/2,-frameSize*ground/cell,frameSize,frameSize);
+    target.restore();
+    return true;
+  }
   const index=Math.floor(fraction*sheet.naturalWidth/sheet.naturalHeight);
-  const frameSize=actorFrameScale(kind,clip,index)*size*(kind==='sword'||kind==='mage'?1.5:2.08);
+  // Mage and bug sheets are already aligned to the body and to the ground.
+  const scale=kind==='sword'?1.5*actorFrameScale(clip,index):2.08;
+  const frameSize=size*(kind==='boss'?2:scale);
+  const ground={sword:99/128,boss:172/256,mage:143/192}[kind]??133/192;
   target.save();
   target.translate(Math.round(x),Math.round(y+12));
   target.scale(face,1);
-  sheetFrame(kind+'-'+clip,index,-frameSize/2,-frameSize*(kind==='boss'?183/256:99/128),frameSize,frameSize,target);
+  sheetFrame(kind+'-'+clip,index,-frameSize/2,-frameSize*ground,frameSize,frameSize,target);
   target.restore();
   return true;
 }

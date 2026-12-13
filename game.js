@@ -5,9 +5,10 @@ const $=s=>document.querySelector(s), canvas=$('#arena canvas'), ctx=canvas.getC
 const floorNames=['Неймарк','Неймарк · заражение','Цитадель ядра'];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let passage=null,gate=0,shake=0,shock=null;
-const spells=[['∫ f(x) dx','#38dff5'],['P(A)','#c77dff'],['E=mc²','#ffbb44'],
- ['lim x→0','#65ef91'],['dy/dx','#ff6978'],['eⁱᵖⁱ + 1','#6195ff']];
+const mageSpellCount=6;
+const mageCastRelease=.47;
 const enemyTiming={bite:[.25,.35],runner:[.15,.25],ram:[.7,1.2],spit:[.45,.4],boss:[.85,.85]};
+const bossRushDuration=1.25;
 const enemyColors={bite:'#ff6556',runner:'#a8ef61',ram:'#d99d68',spit:'#b080ec',boss:'#ff795e'};
 const keys=new Set();
 let hero='sword', captive=null, screen='title', floor=0, room=0, player, enemies=[], shots=[], cleared=false, paused=false, elapsed=0, tone, serial=0;
@@ -34,7 +35,7 @@ function start(){gameAudio.cue('ui/confirm.ogg',.26);captive=Math.random()<.5?'r
 function nextStory(){if(storyBeat===0){gameAudio.cue('ui/confirm.ogg',.26);setStoryBeat(1,captive,hero);}else deploy();}
 $('#deploy').onclick=nextStory;
 
-function deploy(){passage=null;shake=0;shock=null;floor=0;room=0;paused=false;elapsed=0;tone=coreColors[Math.floor(Math.random()*coreColors.length)];player={hp:8,x:0,y:0,dx:1,dy:0,face:1,attack:0,cd:0,skill:0,guard:0,dash:0,inv:0,walk:false,walkAge:0,combo:-1,lastSwing:-Infinity,flash:0,barrierAge:1.6};pane('arena');enter();passage={age:.4,floorChange:true,changed:true};gameAudio.startArena();gameAudio.cue('world/floor-transition.ogg',.48);}
+function deploy(){passage=null;shake=0;shock=null;floor=0;room=0;paused=false;elapsed=0;tone=coreColors[Math.floor(Math.random()*coreColors.length)];player={hp:8,x:0,y:0,dx:1,dy:0,face:1,moveFace:1,attack:0,cd:0,skill:0,guard:0,dash:0,inv:0,walk:false,walkAge:0,combo:-1,lastSwing:-Infinity,flash:0,barrierAge:1.6};pane('arena');enter();passage={age:.4,floorChange:true,changed:true};gameAudio.startArena();gameAudio.cue('world/floor-transition.ogg',.48);}
 const stats={bite:[2,59,48],runner:[1,108,49],ram:[4,48,66],spit:[2,57,51],boss:[18,44,138]};
 function spawn(kind,x,y){const [hp,speed,size]=stats[kind];return{kind,x,y,hp,max:hp,speed,size,phase:'hunt',time:rand(.3,.9),angle:0,seq:0,id:++serial,flash:0,animationAge:0};}
 function enter(){
@@ -73,7 +74,7 @@ function command(key){
  if(key==='skill'&&player.skill<=0){
    player.skill=1.35;
    if(hero==='sword'){player.dash=.16;player.inv=.22;gameAudio.cue('hero/dash.ogg');}
-   else{player.guard=.8;player.barrierAge=0;gameAudio.cue('hero/shield-on.ogg');}
+   else{player.guard=mageBarrierHoldUntil;player.barrierAge=0;gameAudio.cue('hero/shield-on.ogg');}
  }
 }
 const bindings={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Enter:'ok',Space:'ok',KeyZ:'ok',KeyX:'skill',ShiftLeft:'skill',ShiftRight:'skill',Escape:'pause'};
@@ -99,8 +100,10 @@ function slide(o,angle,speed,dt){
  const dx=Math.cos(angle)*speed*dt,dy=Math.sin(angle)*speed*dt;
  const boss=o.kind==='boss';
  const x=clamp(o.x+dx,boss?83:bounds.left,boss?877:bounds.right),y=clamp(o.y+dy,boss?192:bounds.top,bounds.bottom);
+ const oldX=o.x,oldY=o.y;
  if(!obstructed(x,o.y,9))o.x=x;
  if(!obstructed(o.x,y,9))o.y=y;
+ if(boss)o.moving=Math.hypot(o.x-oldX,o.y-oldY)>.05;
 }
 function burst(o,color){debris(o,color,8);}
 const enemyHits=['enemies/enemy-hit-2.mp3','enemies/enemy-hit-3.mp3'];
@@ -111,14 +114,14 @@ function damage(e){
  if(gameAudio.cue(enemyHits[nextEnemyHit],.38,80,'enemy-hit')){
    nextEnemyHit=(nextEnemyHit+1)%enemyHits.length;
  }
- e.flash=e.kind==='boss'?.20:actorClips[e.kind].hit[0];
+ e.flash=actorClips[e.kind].hit[0];
  debris(e,enemyColors[e.kind],e.hp?5:19);
  flashAt(e);
  if(!e.hp){
    corpses.push({...e,t:0});
    if(e.kind==='boss'){
      gameAudio.cue('boss/death.wav',.49);
-     for(const shot of shots)shot.t=0;flashAt(e,'explosion',164);shake=11;
+     for(const shot of shots)shot.t=0;shake=11;
    }else gameAudio.cue('enemies/enemy-death.wav',.34,110);
  }
 }
@@ -143,10 +146,11 @@ function hurt(source=player){
  }
 }
 function shoot(o,angle,friendly,speed,color){
- const type=friendly?Math.floor(Math.random()*spells.length):-1;
+ const type=friendly?o.spell:-1;
+ const art=friendly?'mage':o.kind;
  const offset=friendly?17:0;
  shots.push({type,age:0,hits:new Set(),x:o.x+Math.cos(angle)*offset,y:o.y+Math.sin(angle)*offset,
-   angle,friendly,speed,color:friendly?spells[type][1]:color,t:2.6});
+   angle,friendly,art,speed,color,t:2.6});
 }
 function attack(){
  let angle=Math.atan2(player.dy,player.dx);
@@ -159,7 +163,9 @@ function attack(){
  player.face=Math.cos(angle)>=0?1:-1;
  if(hero==='sword')player.combo=elapsed-player.lastSwing<.72?(player.combo+1)%3:0;
  player.lastSwing=elapsed;
- player.attackLength=actorClips[hero][hero==='mage'?'cast':'attack'+player.combo][0];
+ if(hero==='mage')player.spell=Math.floor(Math.random()*mageSpellCount);
+ const clip=hero==='mage'?'cast'+player.spell%3:'attack'+player.combo;
+ player.attackLength=actorClips[hero][clip][0];
  player.cd=player.attack=player.attackLength;
  player.pendingHit=true;
  player.trailAge=0;
@@ -176,9 +182,9 @@ function advanceAttack(dt){
      for(const radius of [34,52,66])digits(player.x+Math.cos(a)*radius,player.y+Math.sin(a)*radius,a);
    }
  }
- if(!player.pendingHit||progress<(hero==='mage'?.47:.43))return;
+ if(!player.pendingHit||progress<(hero==='mage'?mageCastRelease:.43))return;
  player.pendingHit=false;
- if(hero==='mage'){shoot(player,player.swing,true,410,'#72fce7');return;}
+ if(hero==='mage'){shoot(player,player.swing,true,410);return;}
  gameAudio.cue('hero/sword-swing.mp3',.60);
  const solids=solidProps();
  const reach=player.combo===2?76:65;
@@ -189,11 +195,12 @@ function advanceAttack(dt){
  for(const o of breakables)hitProp(o);
 }
 function enemyAI(e,dt){
+ if(e.kind==='boss')e.moving=false;
  const d=dist(e,player), a=aim(e,player);e.time-=dt;e.flash-=dt;e.animationAge=(e.animationAge||0)+dt;e.strike=Math.max(0,(e.strike||0)-dt);
  if(e.phase==='rest'){if(e.time<=0){e.phase='hunt';e.animationAge=0;}return;}
- if(e.phase==='rush'){const oldX=e.x,oldY=e.y;slide(e,e.angle,480,dt);if(dist(e,player)<e.size*.32+13)hurt(e);if(Math.hypot(e.x-oldX,e.y-oldY)<dt*100||e.time<=0||e.x<=(e.kind==='boss'?83:43)||e.x>=(e.kind==='boss'?877:917)||e.y<=(e.kind==='boss'?192:150)||e.y>=493){e.phase='rest';e.time=enemyTiming[e.kind][1];flashAt(e);burst(e,'#ffc177');if(screen==='arena')gameAudio.cue('enemies/ram-impact.wav',.39);}return;}
+ if(e.phase==='rush'){const oldX=e.x,oldY=e.y;slide(e,e.angle,480,dt);if(dist(e,player)<e.size*.32+13)hurt(e);if(Math.hypot(e.x-oldX,e.y-oldY)<dt*100||e.time<=0||e.x<=(e.kind==='boss'?83:43)||e.x>=(e.kind==='boss'?877:917)||e.y<=(e.kind==='boss'?192:150)||e.y>=493){e.phase='rest';e.time=enemyTiming[e.kind][1];if(e.kind==='ram')e.strike=.24;flashAt(e);burst(e,'#ffc177');if(screen==='arena')gameAudio.cue('enemies/ram-impact.wav',.39);}return;}
  if(e.phase==='warn'){if(e.time>0)return;
-   if(e.move==='rush'){gameAudio.cue(e.kind==='ram'?'enemies/ram-start.wav':'boss/charge-start.wav',.38);e.phase='rush';e.time=e.kind==='ram'?.5:1.25;return;}
+   if(e.move==='rush'){gameAudio.cue(e.kind==='ram'?'enemies/ram-start.wav':'boss/charge-start.wav',.38);e.phase='rush';e.time=e.kind==='ram'?.5:bossRushDuration;return;}
    if(e.move==='spit'){gameAudio.cue('enemies/spit-shot.ogg',.31);shoot(e,e.angle,false,178,'#abff72');}
    if(e.move==='ring'){gameAudio.cue('boss/ring-fire.wav',.45);for(let i=0;i<10;i++)shoot(e,e.angle+i*Math.PI/5,false,136,'#ff9762');}
    if(e.move==='slam'){gameAudio.cue('boss/slam.wav',.48);shake=9;shock={x:e.x,y:e.y,t:.34};}
@@ -247,7 +254,7 @@ function update(dt,input){
  const pressed=(a,b)=>Number(keys.has(a)||keys.has(b));
  const x=input.x+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft'),y=input.y+pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp');
  player.walk=Math.hypot(x,y)>.1;
- if(player.walk&&player.dash<=0){const a=Math.atan2(y,x);player.dx=Math.cos(a);player.dy=Math.sin(a);if(Math.abs(x)>.1)player.face=Math.sign(x);}
+ if(player.walk&&player.dash<=0){const a=Math.atan2(y,x);player.dx=Math.cos(a);player.dy=Math.sin(a);if(Math.abs(x)>.1)player.moveFace=player.face=Math.sign(x);}
  if(player.walk)player.walkAge+=dt;
  if(player.walk||player.dash>0)slide(player,Math.atan2(player.dy,player.dx),player.dash>0?570:204,dt);
  if((input.fire||keys.has('KeyZ')||keys.has('Space'))&&player.cd<=0&&player.dash<=0)attack();
@@ -275,23 +282,90 @@ function roomArt(){
 function enemyCue(e){if(e.phase!=='warn')return;const c='#ff9473';
  if(e.move==='rush'||e.move==='spit'){const len=e.move==='rush'?600:320;line(e.x,e.y,e.x+Math.cos(e.angle)*len,e.y+Math.sin(e.angle)*len,'#ff815750',e.move==='rush'?24:4);}
  else circle(e.x,e.y,e.move==='slam'?108:e.move==='ring'?75:44,c);}
+function drawBattleFx(name,index,x,y,size,angle=0,offset=0,alpha=1){
+ ctx.save();
+ ctx.globalAlpha*=alpha;
+ ctx.translate(Math.round(x),Math.round(y));
+ ctx.rotate(angle);
+ sheetFrame(name,index,-size/2+offset,-size/2,size);
+ ctx.restore();
+}
 function enemyMotionEffect(e){
- const {x,y,angle,kind,phase,strike}=e;
- if(phase==='rush'){
-   const trail=kind==='boss'?103:66;
-   const color=kind==='boss'?'#ff7857':'#ffc37f';
-   for(let i=0;i<5;i++){
-     const along=20+i*4,side=11-i*4;
-     const xx=x-Math.cos(angle)*along+Math.sin(angle)*side;
-     const yy=y-Math.sin(angle)*along-Math.cos(angle)*side;
-     line(xx,yy,xx-Math.cos(angle)*(trail-i*11),yy-Math.sin(angle)*(trail-i*11),color+(i%2?'9a':'4d'),i%2?2:4);
-   }
- }else if(strike>0&&e.move==='bite'){
-   ctx.beginPath();ctx.arc(x,y,30,angle-.75,angle+.75);
-   ctx.strokeStyle=kind==='runner'?'#c5ff7da5':'#ff967db5';ctx.lineWidth=3;ctx.stroke();
- }else if(kind==='spit'&&phase==='warn'){
-   const alpha=Math.round(150+90*Math.sin(elapsed*18)).toString(16).padStart(2,'0');
-   circle(x-Math.cos(angle)*12,y-11,4,'#a8ff76'+alpha,true);
+ if(e.kind==='ram'&&e.phase==='rush'){
+   drawBattleFx('ram-crash-fx',2,e.x,e.y,110,e.angle,-28,.75);
+ }
+ if(!(e.strike>0))return;
+ const {x,y,angle,kind,strike}=e;
+ const progress=1-strike/(kind==='ram'?.24:.20);
+ const frame=Math.floor(clamp(progress,0,.99)*3);
+ if(kind==='bite')drawBattleFx('bite-strike-fx',frame,x,y-5,94,angle,25,1-progress);
+ if(kind==='runner')drawBattleFx('runner-dash-fx',frame,x,y,100,angle,-25,1-progress);
+ if(kind==='ram')drawBattleFx('ram-crash-fx',Math.min(frame,1),x,y+5,118,0,0,1-progress);
+}
+function bugPose(bug){
+ const {kind,phase,time}=bug;
+ const [warn]=enemyTiming[kind];
+ const duration=actorClips[kind].attack[0];
+ if(phase==='warn'){
+   const release=kind==='spit'?1:kind==='ram'?.5:.55;
+   return ['attack',duration*release*clamp(1-time/warn,0,1)];
+ }
+ if(phase==='rush')return ['attack',duration*(.5+.5*clamp(1-time/.5,0,1))];
+ if(bug.strike>0&&(kind==='bite'||kind==='runner')){
+   return ['attack',duration*(1-.45*bug.strike/.2)];
+ }
+ return ['walk',0];
+}
+const mageBarrierHoldUntil=.8;
+const mageBarrierEnd=mageBarrierHoldUntil+actorClips.mage.barrierOff[0];
+function mageBarrierPose(age){
+ const activation=actorClips.mage.barrierOn[0];
+ if(age<activation)return ['barrierOn',age];
+ if(age<mageBarrierHoldUntil)return ['barrierHold',age-activation];
+ return ['barrierOff',age-mageBarrierHoldUntil];
+}
+function drawMageEffects(o){
+ if(o.hp<=0)return;
+ if(o.barrierAge<mageBarrierEnd){
+   const age=o.barrierAge;
+   const activation=actorClips.mage.barrierOn[0];
+   const progress=age<mageBarrierHoldUntil?clamp(age/activation,0,1):
+     clamp((mageBarrierEnd-age)/actorClips.mage.barrierOff[0],0,1);
+   drawBattleFx('mage-barrier-fx',Math.min(5,Math.floor(progress*6)),o.x,o.y-19,108,0,0,progress*.8);
+ }
+ if(o.attack>0){
+   const progress=1-o.attack/o.attackLength;
+   const frame=Math.floor(progress/mageCastRelease*3);
+   if(frame<3)drawBattleFx('mage-cast-fx'+o.spell%3,frame,o.x,o.y+5,93,0,0,.8);
+ }
+}
+function flightFrame(age,fps){
+ const last=14;
+ const tick=Math.floor(age*fps);
+ if(tick<=last)return tick;
+ // After launch, loop the developed forms without flashing back to the initial spark.
+ const span=10;
+ const phase=(tick-last)%(span*2);
+ return last-Math.min(phase,span*2-phase);
+}
+function drawProjectile(shot){
+ const {art,type,age,x,y,angle,color}=shot;
+ if(art==='mage'){
+   const [bolt,trail]=mageFlightArt[type%3];
+   const frame=flightFrame(age,36);
+   const trailDistance=24+27*Math.min(1,age*9);
+   // Offsets keep the arrow tip aligned with the hit coordinates and the trail behind it.
+   ctx.save();
+   ctx.globalCompositeOperation='screen';
+   drawBattleFx(trail,frame,x,y-12,128,angle,-trailDistance-41,.86);
+   drawBattleFx(bolt,frame,x,y-12,110,angle,-31);
+   ctx.restore();
+ }else if(art==='spit'){
+   drawBattleFx('spit-bolt',flightFrame(age,28),x,y-10,79,angle,-21);
+ }else{
+   glow(ctx,x,y,24,color,.35);
+   circle(x,y,8,color+'55',true);
+   circle(x,y,4,color,true);
  }
 }
 function drawFallenHero(o,kind,size,facing){
@@ -320,6 +394,29 @@ function drawFallenHero(o,kind,size,facing){
  }
  ctx.restore();
 }
+// Frame ranges follow the attack timer, including an early collision with a wall.
+const bossAttackFrames={
+ rush:{warn:[0,11],rush:[11,29],rest:[29,40]},
+ slam:{warn:[0,11],rest:[11,24]}
+};
+function bossPose(boss){
+ const {phase,move,time,animationAge,angle,flash,moving}=boss;
+ if(phase!=='hunt'){
+   const frames=bossAttackFrames[move]?.[phase];
+   if(frames){
+     const [warn,rest]=enemyTiming.boss;
+     const duration={warn,rush:bossRushDuration,rest}[phase];
+     const [first,end]=frames;
+     const frame=first+Math.min(end-first-1,Math.floor(clamp(1-time/duration,0,1)*(end-first)));
+     const age=(frame+.5)/bossAtlas.frames[move]*actorClips.boss[move][0];
+     return [move,age,move==='rush'&&Math.cos(angle)<0?-1:1];
+   }
+   if(move==='ring')return ['ring',animationAge,1];
+ }
+ if(flash>0)return ['hit',actorClips.boss.hit[0]-flash,1];
+ if(moving)return ['walk',animationAge,Math.cos(aim(boss,player))<0?-1:1];
+ return ['idle',animationAge,1];
+}
 function render(){
  ctx.imageSmoothingEnabled=false;ctx.save();if(shake&&!reduced.matches)ctx.translate(Math.round(rand(-shake,shake)),Math.round(rand(-shake,shake)));roomArt();for(const e of enemies){enemyCue(e);enemyMotionEffect(e);}
  for(const o of roomProps)if(!o.broken)propShadow(o);
@@ -330,7 +427,7 @@ function render(){
    const me=o===player,dead=!me&&o.hp<=0;
    const kind=me?hero:o.kind;
    const size=me?62:o.size*(kind==='boss'?1.09:1.39);
-   const face=me?player.face:kind==='boss'&&o.move!=='rush'?1:Math.cos(o.phase==='hunt'?aim(o,player):o.angle)>=0?1:-1;
+   const face=me?player.face:Math.cos(o.phase==='hunt'?aim(o,player):o.angle)>=0?1:-1;
    let clip='walk',age=o.animationAge||0,facing=face;
    if(me&&o.hp<=0){
      drawFallenHero(o,kind,size,kind==='sword'?face:-face);
@@ -338,22 +435,41 @@ function render(){
    }
    if(me){
      if(o.dash>0&&kind==='sword'){clip='dash';age=(.16-o.dash)*2;}
-     else if(o.attack>0){clip=kind==='sword'?'attack'+o.combo:'cast';age=o.attackLength-o.attack;}
-     else if(!o.walk){clip='idle';age=elapsed;}
+     else if(o.attack>0){
+       if(kind==='mage'){
+         clip='cast'+o.spell%3;
+         const progress=1-o.attack/o.attackLength;
+         // Bring the sixth pose in on the same tick as the projectile.
+         const releasePose=5/7;
+         const pose=progress<mageCastRelease?progress/mageCastRelease*releasePose:
+           releasePose+(progress-mageCastRelease)/(1-mageCastRelease)*(1-releasePose);
+         age=pose*o.attackLength;
+       }else{clip='attack'+o.combo;age=o.attackLength-o.attack;}
+     }else if(kind==='mage'&&!o.walk&&o.barrierAge<mageBarrierEnd){
+       [clip,age]=mageBarrierPose(o.barrierAge);
+     }else if(!o.walk){clip='idle';age=elapsed;}
      else age=o.walkAge;
-     const looksRight=kind==='sword'||clip==='cast';
-     facing=looksRight?face:-face;
-   }else if(dead){clip='death';age=o.t;}
+     if(kind==='mage'){
+       if(clip==='walk')facing=-o.moveFace;
+       else if(clip==='idle')facing=-face;
+       else if(o.attack>0)facing=Math.cos(o.swing)<0?-1:1;
+     }
+   }else if(dead){clip='death';age=o.t;if(kind==='boss')facing=1;}
+   else if(kind==='boss'){[clip,age,facing]=bossPose(o);}
    else if(o.flash>0){clip='hit';age=actorClips[kind].hit[0]-o.flash;}
-   else if(o.phase!=='hunt'){
-     if(kind==='boss')clip=o.move==='rush'?'rush':o.move;
-     else clip='attack';
-   }
+   else if(o.phase!=='hunt'){[clip,age]=bugPose(o);}
    ctx.save();
-   if(dead)ctx.globalAlpha=clamp((1-o.t/actorClips[kind].death[0])*3,0,1);
    if(me&&o.flash>0)ctx.filter='brightness(1.7)';
    const offset=me&&o.flash>0?-face*3:0;
+   if(me&&kind==='mage')drawMageEffects(o);
    drawClip(kind,clip,age,o.x+offset,o.y,size,facing);
+   if(dead&&kind!=='boss'){
+     const fade=(o.t/actorClips[kind].death[0]-.62)/.38;
+     if(fade>=0){
+       ctx.globalAlpha=.42*(1-fade);
+       drawBattleFx('bug-dissolve-fx',Math.floor(fade*5),o.x,o.y-8,108);
+     }
+   }
    if(kind==='boss'&&!dead&&o.hp<=o.max/2){
      const glow=.55+.35*Math.sin(elapsed*10);
      ctx.globalAlpha=glow;
@@ -366,20 +482,8 @@ function render(){
    ctx.restore();
    if(!me&&!dead&&kind!=='boss'&&o.hp<o.max){rect(o.x-13,o.y-size*.75,26,3,'#16252c');rect(o.x-13,o.y-size*.75,26*o.hp/o.max,3,'#f28a78');}
  }
- if(player.barrierAge<1.17){
-   const age=player.barrierAge;
-   ctx.save();
-   ctx.globalAlpha=clamp(Math.min(age/.14,(1.17-age)/.37),0,1);
-   circle(player.x,player.y,36+Math.sin(age*12)*2,'#72eadf');
-   circle(player.x,player.y,34,'#72eadf26',true);
-   for(let i=0;i<5;i++){
-     const a=i*Math.PI*.4+age*(reduced.matches?0:3);
-     label(['π','+','Σ','∫','λ'][i],player.x+Math.cos(a)*27,player.y+Math.sin(a)*27,11,'#adfff2','center');
-   }
-   ctx.restore();
- }
  drawWorldEffects();
- for(const s of shots){glow(ctx,s.x,s.y,24,s.color,.35);if(s.friendly){line(s.x,s.y,s.x-Math.cos(s.angle)*15,s.y-Math.sin(s.angle)*15,s.color+'77',3);label(spells[s.type][0],s.x,s.y+5,18,s.color,'center');}else{circle(s.x,s.y,8,s.color+'55',true);circle(s.x,s.y,4,s.color,true);}}
+ for(const shot of shots)drawProjectile(shot);
  if(shock)circle(shock.x,shock.y,15+(1-shock.t/.34)*100,'#ffc38f');
  ctx.restore();rect(0,0,960,58,'#101a27');label('Этаж '+(floor+1)+' — Комната '+(room+1),26,29,21);label(roomMap.name,27,49,14,'#adcac7');
  for(let i=0;i<8;i++)rect(693+i*29,23,24,13,i<player.hp?'#f78378':'#314453');
