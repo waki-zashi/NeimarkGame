@@ -70,8 +70,19 @@ function drawCommonFloor(c){
   }
 
   for(let x=14;x<946;x+=80)worldImage(prefix+'wall',x,58,80,87,c);
+  let doorSlot=3;
   for(const [asset,x,y,width,height] of roomMap.commonDecor){
     worldImage(prefix+asset,x,y,width,height,c);
+    if(asset==='door'||asset==='roomdoor'||asset==='roomdoor-503'){
+      const plaque=asset.startsWith('roomdoor')?[.236,.284,.395,.126,'#ecd6c0']:
+        prefix==='infected-'?[.211,.275,.421,.145,'#d7c6c5']:[.235,.296,.408,.144,'#c4a4b8'];
+      const [left,top,w,h,color]=plaque;
+      const px=Math.round(x+width*left),py=Math.round(y+height*top);
+      const pw=Math.round(width*w),ph=Math.round(height*h);
+      c.fillStyle=color;c.fillRect(px,py,pw,ph);
+      pixelText(c,(roomMap.level??roomMap.floor)*100+doorSlot,px+pw/2,py+Math.round((ph+7)/2),8,'#251d29','center');
+      doorSlot++;
+    }
   }
 
   // Skirting and a dark cutaway edge frame the room.
@@ -118,8 +129,20 @@ function drawInfectedGlints(){
   ctx.restore();
 }
 
+function drawPinkSculpture(o){
+  const sprite=worldArt['neimark-ribbon'];
+  if(!sprite?.naturalWidth)return;
+  const height=Math.round(o.width*sprite.naturalHeight/sprite.naturalWidth);
+  ctx.save();
+  if(roomMap.floor===2)ctx.filter='hue-rotate(-10deg) saturate(1.13)';
+  if(roomMap.floor===3)ctx.filter='hue-rotate(-23deg) brightness(.9) saturate(1.1)';
+  ctx.drawImage(sprite,Math.round(o.x-o.width/2),Math.round(o.y+10-height),o.width,height);
+  ctx.restore();
+}
+
 function drawCommonProp(o){
   let name=o.kind;
+  if(name==='common-pink'){drawPinkSculpture(o);return;}
   let width=o.width;
   let height=o.height;
   if(name==='common-crate'){

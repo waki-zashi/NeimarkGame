@@ -6,6 +6,7 @@
   <title>Баги ядра · НЕЙМАРК</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="presentation.css">
+  <link rel="stylesheet" href="pixel-ui.css">
 </head>
 <body>
 <main id="cabinet">
@@ -47,7 +48,10 @@
         <b>Маг</b><small>Боевые формулы и барьер</small>
       </button>
     </div>
-    <button id="start" class="main-button">Начать миссию <span data-pad-action="ok">Enter</span></button>
+    <div class="menu-actions">
+      <button id="start" class="main-button">Начать миссию <span data-pad-action="ok">Enter</span></button>
+      <button id="preview-roof" type="button">Проверить крышу</button>
+    </div>
     <footer id="menu-hint">← → — выбор героя · Enter — начать</footer>
   </section>
   <section id="story" class="scene narrative" hidden aria-labelledby="story-title">
@@ -62,8 +66,22 @@
     </div>
   </section>
   <section id="arena" hidden>
-    <canvas width="960" height="540" aria-label="Игровая арена"></canvas>
-    <footer id="arena-hint">WASD / стрелки — движение · Z / пробел — атака · X / Shift — способность · Esc — пауза</footer>
+    <div class="arena-stage">
+      <canvas width="1056" height="540" aria-label="Игровая арена"></canvas>
+      <div id="pause-overlay" class="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+        <div class="pause-panel">
+          <h2 id="pause-title">Пауза</h2>
+          <button id="resume" class="main-button" type="button">Продолжить <kbd id="resume-key">Esc</kbd></button>
+          <button id="pause-menu" type="button">К выбору героя</button>
+        </div>
+      </div>
+    </div>
+    <footer id="arena-hint">
+      <span><kbd data-control="move">WASD / стрелки</kbd> Движение</span>
+      <span><kbd data-control="attack">Z / пробел</kbd> Атака</span>
+      <span><kbd data-control="skill">X / Shift</kbd> <b id="ability-hint">Способность</b></span>
+      <span><kbd data-control="pause">Esc</kbd> Пауза</span>
+    </footer>
   </section>
   <section id="result" class="scene narrative" hidden aria-labelledby="ending">
     <canvas class="scene-fx" width="640" height="360" aria-hidden="true"></canvas>
@@ -85,6 +103,9 @@
 <script src="world.js"></script>
 <script src="presentation.js"></script>
 <script src="controller.js"></script>
+<script src="boss-features.js"></script>
+<script src="boss-patterns.js"></script>
+<script src="pixel-ui.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
