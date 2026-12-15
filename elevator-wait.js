@@ -26,6 +26,32 @@ for(const [kind,{image}] of Object.entries(liftWaitingArt)){
   image.src='assets/scenes/lift-waiting-'+kind+'.png';
 }
 
+const liftInjuredArt={
+  mage:{
+    image:new Image(),
+    frames:[[133,10,384,851],[649,69,432,790],[1198,280,493,584]]
+  },
+  sword:{
+    image:new Image(),
+    frames:[[117,8,354,867],[623,117,434,750],[1199,311,516,558]]
+  }
+};
+for(const [kind,{image}] of Object.entries(liftInjuredArt)){
+  image.src='assets/scenes/lift-waiting-'+kind+'-injured.png';
+}
+
+function drawLiftInjuredHero(x,y,size,hp){
+  const {image,frames}=liftInjuredArt[hero];
+  if(!image.naturalWidth)return false;
+  const [sx,sy,sw,sh]=frames[hp<=2?2:hp<=4?1:0];
+  const scale=size*liftWaitingArt[hero].height/frames[0][3];
+  const w=Math.round(sw*scale),h=Math.round(sh*scale);
+  const center=x+Math.round(size*.69),ground=y+Math.round(size*.915);
+  contact(ctx,center,ground,w*.3,6);
+  ctx.drawImage(image,sx,sy,sw,sh,center-Math.round(w/2),ground-h,w,h);
+  return true;
+}
+
 function liftScrollFrame(art,strength){
   art.scrollFrames??=[];
   if(art.scrollFrames[strength])return art.scrollFrames[strength];
@@ -75,6 +101,8 @@ function drawLiftBlink(art,left,top,w,h,closure){
 }
 
 function drawLiftWaitingHero(x,y,size,time){
+  const hp=elevator?.departureHp??player.hp;
+  if(hp<=6&&drawLiftInjuredHero(x,y,size,hp))return;
   const art=liftWaitingArt[hero];
   const {image,height,footX,footY}=art;
   if(!image.naturalWidth)return;

@@ -65,6 +65,7 @@ const pavelMouthPixels=[
 ];
 let rescueAge=0;
 let breachAge=0;
+let roofArrivals=[];
 const bossSlamRadius=148;
 const bossFanAngles=[-.48,-.32,-.16,0,.16,.32,.48];
 const bossAttacks=['rush','vortex','slam','fan','ring','pulse','cross'];
@@ -81,9 +82,11 @@ const mageSpellCount=6;
 const mageCastRelease=.47;
 const mageChargeTime=.72;
 const difficultyModes={
-  easy:{bossHp:48,warning:1.25,bossRecovery:1.22,waveBreak:3,waveHeal:1,liftHeal:4,
+  easy:{label:'Лёгкий',bossHp:48,warning:1.25,bossRecovery:1.22,waveBreak:.65,waveHeal:1,liftHeal:4,
     swordSpeed:204,mageSpeed:204,swordCooldown:0,swordReach:0,mageTap:.75,mageCooldown:.34},
-  hard:{bossHp:96,warning:1,bossRecovery:1,waveBreak:2,waveHeal:0,liftHeal:3,
+  medium:{label:'Средний',bossHp:64,warning:1.12,bossRecovery:1.11,waveBreak:.50,waveHeal:.5,liftHeal:3.5,
+    swordSpeed:200,mageSpeed:194,swordCooldown:.03,swordReach:3,mageTap:.625,mageCooldown:.38},
+  hard:{label:'Сложный',bossHp:96,warning:1,bossRecovery:1,waveBreak:.35,waveHeal:0,liftHeal:3,
     swordSpeed:196,mageSpeed:183,swordCooldown:.06,swordReach:7,mageTap:.5,mageCooldown:.43}
 };
 let selectedDifficulty='easy',difficulty=difficultyModes.easy,attackTapped=false;
@@ -193,8 +196,10 @@ function enter(){
   bounds=nextMap.limits??indoorBounds;
   if(nextMap.start)Object.assign(player,nextMap.start);
   enterWorld(nextMap,tone);
+  gameAudio.setRoofMusic(nextMap===roof?'intro':null);
   infectedCombat.reset();
   waves.reset();
+  roofArrivals=[];
   enemies=roomMap===roof?roomMap.enemies.map(([kind,x,y])=>spawn(kind,x,y)):[];
 }
 function finish(win,fell=false){gameAudio.leaveArena();gameAudio.cue(win?'ui/victory.wav':'ui/defeat.wav',.57);pane('result');$('#ending').textContent=win?(captive==='pavel'?'Павел спасён!':'Роза спасена!'):fell?'Ты упал!':'Связь потеряна';
@@ -239,7 +244,11 @@ function command(key){
  if(screen==='menu'){
    const active=document.activeElement;
    if(key==='left'||key==='right'){
-     if(difficultyButtons.includes(active))difficultyButtons[key==='left'?0:1].click();
+     if(difficultyButtons.includes(active)){
+       const direction=key==='left'?-1:1;
+       const index=difficultyButtons.indexOf(active);
+       difficultyButtons[(index+direction+difficultyButtons.length)%difficultyButtons.length].click();
+     }
      else{chooseHero(key==='left'?'sword':'mage');focusMenuItem(menuButtons()[0]);}
    }else if(key==='up'||key==='down')moveMenuFocus(menuButtons(),key==='up'?-1:1);
    else if(key==='ok'){
@@ -655,6 +664,11 @@ function update(dt,input){
  }
  if(roomMap===roof){
    tickRoofBreach(dt);
+   roofArrivals=roofArrivals.filter(arrival=>{
+     if(!floorBurst.update(arrival,dt))return true;
+     enemies.push(arrival.enemy);
+     return false;
+   });
    if(overRoofBreach(player)){finish(false,true);return;}
    if(breachAge<roofBreach.endTime)return;
  }
@@ -686,7 +700,7 @@ function update(dt,input){
  shots=shots.filter(s=>s.t>0&&s.x>bounds.left-15&&s.x<bounds.right+16&&s.y>bounds.top-20&&s.y<bounds.bottom+14);
  enemies=enemies.filter(e=>e.hp>0);
  if(roomMap!==roof)waves.update(dt);
- else if(!enemies.length&&!corpses.some(e=>e.kind==='boss')&&!cleared){cleared=true;shots=[];gameAudio.cue('world/room-cleared.ogg',.42);}
+ else if(!roofArrivals.length&&!enemies.length&&!corpses.some(e=>e.kind==='boss')&&!cleared){cleared=true;shots=[];gameAudio.cue('world/room-cleared.ogg',.42);}
  const atriumLift=roomMap===firstFloor;
  const insideLift=atriumLift
    ? insideFirstLift(player.x)&&player.y<=firstFloor.lift.insideY+1
@@ -701,7 +715,7 @@ function update(dt,input){
    player.y=atriumLift?firstFloor.lift.insideY:lift.centerY;
    player.walk=false;player.dash=0;player.attack=0;
    resetAttackInput();
-   elevator={age:0,arrived:false};
+   elevator={age:0,arrived:false,departureHp:player.hp};
    gameAudio.setElevatorRide(true);
    gameAudio.cue('world/floor-transition.ogg',.48);
  }
@@ -729,10 +743,14 @@ function tickRoofBreach(dt){
    }
  }
  if(breachAge===endTime){
+   gameAudio.setRoofMusic('fight');
    const boss=enemies[0];
    boss.x=landingX;
    boss.y=y-52;
    boss.time=.6;
+   const corners=[[82,192],[878,192],[82,462],[878,462]];
+   roofArrivals=corners.map(([x,y],i)=>
+     floorBurst.create(spawn(i===0||i===3?'ram':'runner',x,y),1.2,i*.08));
    gameAudio.cue('boss/robot-frenzy.wav',.54);
  }
 }
@@ -1392,7 +1410,8 @@ function render(){
    }
  }
  const actors=[...enemies,...roomProps.filter(o=>!o.scenery),...corpses,player];
- if(roomMap!==roof)actors.push(...waves.arriving());
+ for(const arrival of roofArrivals)floorBurst.drawGround(arrival);
+ actors.push(...(roomMap===roof?roofArrivals:waves.arriving()));
  if(roomMap===roof){
    const opening=capsuleOpening();
    drawFreedArt(openCapsuleParts,opening);
@@ -1500,7 +1519,7 @@ function render(){
    ? rescueAge<1.3?'Капсула открывается':captive==='pavel'?'Павел спасён!':'Роза спасена!'
    : null;
  combatHud.draw(ctx,canvas.width,{player,hero,floor,location:roomMap.name,rooftop:roomMap===roof,prologue:roomMap===entrance,boss,rescue,
-   hard:difficulty===difficultyModes.hard,attackStatus:boss&&roofBossCombat.status(boss),clock:performance.now()/1000,reduced:reduced.matches});
+   difficultyLabel:difficulty.label,clock:performance.now()/1000,reduced:reduced.matches});
  if(passage){const t=passage.age,end=passageDuration();
  const opacity=Math.min(1,t/.4,(end-t)/.4);ctx.save();ctx.globalAlpha=clamp(opacity,0,1);rect(0,0,canvas.width,canvas.height,'#0c1522');
  if(passage.floorChange&&passage.changed){label(roomMap===entrance?'ВХОД В КОРПУС':'ЭТАЖ '+(floor+1),480,225,18,'#ffb888','center');label('Неймарк',480,287,50,'#fff1d5','center');line(424,316,536,316,'#77c9be');}ctx.restore();}

@@ -11,12 +11,9 @@ const roofBossCombat=(()=>{
   const dot=(point,r,kind)=>({...point,r,kind,shape:'dot'});
   const box=(x,y,w,h,kind)=>({x,y,w,h,kind,shape:'box'});
   const ring=(point,r,thickness,kind)=>({...point,r,thickness,kind,shape:'ring'});
-  const order=['scan','eye','spiral','web','ping','cassette','vortex','armor','blocks','burrow','core','pincer'];
+  const order=['scan','eye','blocks','vortex','ping','spiral','pincer','burrow','core'];
   const scanOffsets=[0,.54,1.08], scanHold=.36;
   const spiralOffsets=[0,.34], spiralSpeed=[242,264];
-  const pingOffsets=[.11,.25,.39], pingSpeed=470;
-  const blockTimes=[.4,.62,.85,1.08,1.31,1.55,1.79,2.03];
-  const blockWave={start:.69,speed:595,w:49,h:55,y:429};
   const coreTimes=[0,.49,.98,1.51];
   const impact={scan:4,spiral:3,ping:5,blocks:4,core:7,vortex:5,eye:5,web:3,cassette:5,armor:6,burrow:9,pincer:7};
   const patterns={
@@ -26,17 +23,10 @@ const roofBossCombat=(()=>{
       },shapes:scanShapes},
     spiral:{name:'Фаервол-водоворот',prep:1.05,active:3.25,rest:.72,quietAfter:.43,
       cue:'robot-ring',beats:spiralOffsets,setup:({target,origin})=>({heading:angle(origin,target)}),shapes:spiralShapes},
-    ping:{name:'Пинг цели · цепная молния',prep:1.0,active:1.85,rest:.65,quietAfter:.48,
-      cue:'robot-pulse',beats:[0,.25],setup:()=>({}),shapes:pingShapes},
-    blocks:{name:'Сбой барьера',prep:1.19,active:2.32,rest:.76,
-      cue:'robot-cross',beats:[blockTimes[0],blockWave.start,blockTimes[4],blockTimes[7]],setup:({target,cycle})=>({
-        direction:target.x<480?1:-1,
-        drops:blockTimes.map((impact,i)=>({
-          x:88+((i*3+cycle)%8)*111,
-          y:[205,341,260,404][(i+cycle)%4],impact,
-          fall:[.46,.65,.31,.52][i%4],r:23+i%3*3
-        }))
-      }),shapes:blockShapes},
+    ping:{name:'Ротор ядра',prep:1.26,active:3.9,rest:.84,cue:'robot-pulse',
+      beats:[0,1.3,2.6],setup:({target})=>({heading:angle({x:480,y:320},target)}),shapes:rotorShapes},
+    blocks:{name:'Рельсовые пилы',prep:1.12,active:4.7,rest:.78,cue:'robot-cross',
+      beats:[0,1.2,2.4],setup:({target})=>({side:target.x>480?1:-1}),shapes:sawShapes},
     core:{name:'Перегрев ядра',prep:1.25,active:3.33,rest:1.12,quietAfter:1.6,
       cue:'robot-slam',beats:coreTimes,setup:({target,origin})=>({heading:angle(origin,target)}),shapes:coreShapes},
     vortex:{name:'Вихрь отрывных лап',prep:1.55,rest:1.04,cue:'robot-vortex',beats:[0],setup:()=>({})},
@@ -66,30 +56,62 @@ const roofBossCombat=(()=>{
     }
     return shapes;
   }
-  function pingShapes(run,t){
+  const hub={x:480,y:320};
+  function rotorShapes(run,t){
     const shapes=[];
-    if(t<.22)shapes.push({...dot(run.target,65,'ping'),impact:true});
-    for(const start of pingOffsets){
-      const age=t-start;
-      if(age<0)continue;
-      for(let i=0;i<4;i++){
-        const heading=i*Math.PI/2;
-        const position=polar(run.target,heading,36+age*pingSpeed);
-        if(inField(position,14))shapes.push({...dot(position,13,'ping'),angle:heading});
+    const turn=t*1.12-.13*Math.sin(t*3);
+    for(let i=0;i<4;i++){
+      const a=run.heading+turn+i*tau/4;
+      const start=polar(hub,a,36),end=polar(hub,a,510);
+      shapes.push({...start,b:end,shape:'cable',kind:'ping',r:7});
+      shapes.push(dot(polar(hub,a,145+66*Math.sin(t*3+i)),18,'ping'));
+    }
+    shapes.push(dot(hub,36,'ping'));
+    return shapes;
+  }
+  function sawShapes(run,t){
+    const shapes=[];
+    for(let wave=0;wave<3;wave++){
+      const age=t-wave*1.2;
+      if(age<0||age>2.3)continue;
+      const x=480+run.side*(age*420-483);
+      const gap=[2,4,2][wave];
+      for(let row=0;row<8;row++){
+        if(row===gap||row===gap+1)continue;
+        shapes.push(dot({x,y:159+row*47},24,'blocks'));
       }
     }
     return shapes;
   }
-  function blockShapes(run,t){
-    const shapes=run.drops.flatMap(d=>t>=d.impact&&t<d.impact+.26?[dot(d,d.r,'blocks')]:[]);
-    const age=t-blockWave.start;
-    if(age>=0){
-      const {speed,w,h,y}=blockWave;
-      const x=run.direction>0?field.left-w+age*speed:field.right-age*speed;
-      if(x<field.right&&x+w>field.left)shapes.push({...box(x,y,w,h,'blocks'),direction:run.direction});
+
+  // Pre-render the steel teeth, inner bearings and pulsing lens on a pixel grid.
+  const cutters=new Map();
+  function drawCutter(c,s,t){
+    const phase=Math.floor(t*24)%8;
+    const key=s.kind+phase;
+    if(!cutters.has(key)){
+      const tile=document.createElement('canvas');
+      tile.width=tile.height=32;
+      const g=tile.getContext('2d'),light=palette[s.kind];
+      for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+        const dx=x-15.5,dy=y-15.5,r=Math.hypot(dx,dy);
+        const a=Math.atan2(dy,dx)+phase*tau/80;
+        const tooth=(a*10/tau+6)%1;
+        if(r>16)continue;
+        let color=light+'65';
+        if(r<12+tooth*4)color=tooth>.76?'#fff5dc':light;
+        if(r<11)color='#221d38';
+        if(r<9)color=Math.cos(a*5)>.15?'#8390ae':'#464561';
+        if(r<6)color='#151326';
+        if(r<4)color=light;
+        if(r<2)color='#fffce7';
+        g.fillStyle=color;g.fillRect(x,y,1,1);
+      }
+      cutters.set(key,tile);
     }
-    return shapes;
+    c.drawImage(cutters.get(key),Math.round(s.x-s.r),Math.round(s.y-s.r),s.r*2,s.r*2);
   }
+
   function coreShapes(run,t){
     const shapes=[];
     for(const start of [coreTimes[0],coreTimes[2]]){
@@ -131,6 +153,7 @@ const roofBossCombat=(()=>{
   }
   function update(boss,dt,api){
     const combat=boss.roofCombat??=create();
+    if(difficulty===difficultyModes.hard)dt*=1.22;
     const before=combat.age;
     combat.age+=dt;
     if(combat.state===State.IDLE){
@@ -172,7 +195,7 @@ const roofBossCombat=(()=>{
     }
     if(combat.state===State.ATTACK){
       if(run.key==='vortex'){
-        if(!api.tickClaws(boss,dt))return;
+        if(!api.tickClaws(boss,dt/run.timing))return;
       }else if(t<spec.active){
         if(run.key==='eye'&&t>.37&&t<2.33){
           const dx=api.player.x-run.target.x,dy=api.player.y-run.target.y;
@@ -225,6 +248,10 @@ const roofBossCombat=(()=>{
     c.fillStyle='#fff3cc';c.fillRect(Math.round(x-3),Math.round(y-3),6,6);
   }
   function drawShape(c,s,t){
+    if(s.shape==='dot'&&(s.kind==='blocks'||s.kind==='ping')){
+      drawCutter(c,s,t);
+      return;
+    }
     // The eye and plates are visible mechanical sprites with their own silhouettes.
     if(s.kind==='eye'||s.kind==='armor')return;
     const color=s.kind==='spiral'&&s.stream===1?'#83a8ff':palette[s.kind];
@@ -318,42 +345,33 @@ const roofBossCombat=(()=>{
       }
       strokeRing(c,origin,48+p*37,color+'83');
     }else if(key==='ping'&&!active){
-      const travel=limit(p/.25,0,1);
-      const probe={x:emitter.x+(target.x-emitter.x)*travel,y:emitter.y+(target.y-emitter.y)*travel};
-      blockGlyph(c,probe.x,probe.y,5,color);
-      if(travel<1){
-        c.strokeStyle=color+'a0';c.lineWidth=2;c.beginPath();c.moveTo(emitter.x,emitter.y);c.lineTo(probe.x,probe.y);c.stroke();
+      c.save();
+      c.globalAlpha=.35+.55*p;
+      c.setLineDash([9,7]);
+      c.strokeStyle=color;c.lineWidth=2;
+      for(const ray of rotorShapes(run,0)){
+        if(ray.shape!=='cable')continue;
+        c.beginPath();c.moveTo(ray.x,ray.y);c.lineTo(ray.b.x,ray.b.y);c.stroke();
       }
-      if(travel===1){
-        strokeRing(c,target,65,color+'97');
-        strokeRing(c,target,65+48*(1-p),color,2+p*2);
-        blockGlyph(c,target.x,target.y,7,color);
-        for(let i=0;i<4;i++){
-          const point=polar(target,i*Math.PI/2,78);
-          c.fillStyle=color;c.fillRect(point.x-2,point.y-2,4,4);
-        }
-      }
+      drawCutter(c,{...hub,r:Math.round(10+26*p),kind:key},t);
+      c.restore();
     }else if(key==='blocks'){
-      for(const [i,drop] of run.drops.entries()){
-        if(active&&t>=drop.impact)continue;
-        if(active&&drop.impact-t>drop.fall+.27)continue;
-        if(!active&&i>1+Math.floor(p*3))continue;
-        const fall=active?limit((t-drop.impact+drop.fall)/drop.fall,0,1):0;
-        c.save();
-        c.globalAlpha=.42+fall*.47;
-        c.setLineDash([5,4]);strokeRing(c,drop,drop.r,color);c.setLineDash([]);
-        const markerX=drop.x+((Math.floor(t*22+drop.x)%3)-1)*2;
-        if(!active||fall===0){
-          c.fillStyle=color;c.fillRect(markerX-6,field.top+3,12,4);
-          c.fillRect(markerX-2,field.top+8,4,4);
-        }else{
-          const height=field.top+(drop.y-field.top)*fall*fall;
-          blockGlyph(c,drop.x,height,8+fall*8,color);
-          c.fillStyle=color+'55';c.fillRect(drop.x-2,height-22,4,18);
+      for(let wave=0;wave<3;wave++){
+        const until=wave*1.2+(active?-t:spec.prep-t);
+        if(until<0||until>spec.prep)continue;
+        const x=run.side===1?52:908;
+        const gap=[2,4,2][wave];
+        c.save();c.globalAlpha=.45+.5*(1-until/spec.prep);
+        for(let row=0;row<8;row++){
+          if(row===gap||row===gap+1)continue;
+          const y=159+row*47;
+          drawCutter(c,{x,y,r:15,kind:key},t);
+          c.fillStyle=color+'55';c.fillRect(35,y-1,890,2);
         }
+        c.strokeStyle='#6bffdf';c.lineWidth=3;
+        c.strokeRect(x-13,159+gap*47-18,26,83);
         c.restore();
       }
-      if(!active||t<blockWave.start)forecastBox(c,box(field.left,blockWave.y,field.right-field.left,blockWave.h,'blocks'),color,p*.7);
     }else if(key==='core'&&!active){
       strokeRing(c,origin,30+p*32,color+'99',2+p*2);
       strokeRing(c,origin,32+((t*102)%48),color+'66');

@@ -34,8 +34,9 @@ const waves = (() => {
   function roster(){
     const kinds=[...rounds()[index-1]];
     if(difficulty===difficultyModes.hard)return kinds;
-    if(roomMap.easyWaves)return [...roomMap.easyWaves[index-1]];
-    for(let i=1;i<index;i++){
+    if(difficulty===difficultyModes.easy&&roomMap.easyWaves)return [...roomMap.easyWaves[index-1]];
+    const trimmedWaves=difficulty===difficultyModes.medium?index-2:index-1;
+    for(let i=0;i<trimmedWaves;i++){
       const extra=kinds.findIndex((kind,j)=>!infectedKinds[kind]&&kinds.lastIndexOf(kind)>j);
       if(extra>=0)kinds.splice(extra,1);
     }
@@ -65,7 +66,7 @@ const waves = (() => {
         !traps.some(t=>dist(t,p)<40)&&occupied.every(e=>dist(e,p)>59));
       const fallback=points.filter(p=>!obstacleAt(p.x,p.y,12)&&!traps.some(t=>dist(t,p)<35));
       const point=available.length?available[Math.floor(Math.random()*available.length)]:
-        fallback.reduce((best,p)=>spawnClearance(p,occupied)>spawnClearance(best,occupied)?p:best);
+        fallback.reduce((best,p)=>spawnClearance(p,occupied)>spawnClearance(best,occupied)?p:best, fallback[0]??points[0]);
       const enemy=spawn(kind,point.x,point.y);
       enemy.speed*=1+(index-1)*.055;
       enemy.time=.6+(enemy.id%5)*.11;
@@ -80,7 +81,8 @@ const waves = (() => {
     if(pause>0){
       pause-=dt;
       if(pause>0)return;
-      const kinds=roster();
+      const rosterKinds=roster();
+      const kinds=rosterKinds.concat(rosterKinds);
       const firstGroup=difficulty===difficultyModes.hard&&floor>=4&&index===rounds().length?kinds.length-3:kinds.length;
       queue(kinds.slice(0,firstGroup));
       reinforcements=kinds.slice(firstGroup);

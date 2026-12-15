@@ -10,6 +10,10 @@ const gameAudio = (() => {
   let inElevator = false;
   let musicSource;
   let inArena = false;
+  let roofMusicPhase = null;
+  let roofContext;
+  let roofBuffer;
+  let roofSource;
   let muted = false;
   let paused = false;
   let menuHero;
@@ -89,8 +93,68 @@ const gameAudio = (() => {
     return buffer;
   }
 
+  function prepareRoofMusic() {
+    if (roofContext) return;
+    roofContext = new AudioContext();
+    const bytes = Uint8Array.fromBase64
+      ? Uint8Array.fromBase64(bossfightMp3)
+      : Uint8Array.from(atob(bossfightMp3), char => char.charCodeAt(0));
+    roofContext.decodeAudioData(bytes.buffer).then(decoded => {
+      // Remove the short encoder lead-in while keeping the musical tail.
+      const channels = Array.from({length: decoded.numberOfChannels}, (_, i) => decoded.getChannelData(i));
+      const cap = Math.min(Math.round(decoded.sampleRate * .04), decoded.length - 1);
+      let start = 0;
+      while (start < cap && channels.every(samples => Math.abs(samples[start]) < .001)) start++;
+      const buffer = roofContext.createBuffer(decoded.numberOfChannels, decoded.length - start, decoded.sampleRate);
+      for (let channel = 0; channel < channels.length; channel++) {
+        buffer.copyToChannel(channels[channel].subarray(start), channel);
+      }
+      // Match the endpoints over a tiny window without shifting the beat.
+      const seamFrames = Math.min(Math.round(buffer.sampleRate * .0015), buffer.length >> 1);
+      for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+        const samples = buffer.getChannelData(channel);
+        const last = samples.length - 1;
+        const midpoint = (samples[0] + samples[last]) * .5;
+        const openingOffset = midpoint - samples[0];
+        const closingOffset = midpoint - samples[last];
+        for (let i = 0; i < seamFrames; i++) {
+          const weight = .5 + .5 * Math.cos(Math.PI * i / seamFrames);
+          samples[i] += openingOffset * weight;
+          samples[last - i] += closingOffset * weight;
+        }
+      }
+      roofBuffer = buffer;
+      syncMusic();
+    }).catch(error => console.error('Unable to decode boss music', error));
+  }
+
+  function syncRoofMusic() {
+    if (roofMusicPhase !== 'fight' || paused || muted) {
+      roofContext?.suspend().catch(() => {});
+      return;
+    }
+    if (!roofBuffer) return;
+    if (!roofSource) {
+      const gain = roofContext.createGain();
+      gain.gain.value = .19;
+      gain.connect(roofContext.destination);
+      roofSource = roofContext.createBufferSource();
+      roofSource.buffer = roofBuffer;
+      roofSource.loop = true;
+      roofSource.connect(gain);
+      roofSource.onended = () => gain.disconnect();
+      roofSource.start();
+    }
+    roofContext.resume().catch(() => {});
+  }
+
   function syncMusic() {
     if (!inArena) return;
+    if (roofMusicPhase) {
+      musicContext?.suspend().catch(() => {});
+      syncRoofMusic();
+      return;
+    }
     if (paused || muted) {
       musicContext?.suspend().catch(() => {});
       return;
@@ -117,8 +181,20 @@ const gameAudio = (() => {
     musicContext.resume().catch(() => {});
   }
 
+  function setRoofMusic(phase) {
+    if (roofMusicPhase === phase) return;
+    roofMusicPhase = phase;
+    if (phase !== 'fight') {
+      roofSource?.stop();
+      roofSource = null;
+      roofContext?.suspend().catch(() => {});
+    }
+    syncMusic();
+  }
+
   function startArena() {
     inArena = true;
+    prepareRoofMusic();
     syncMusic();
   }
 
@@ -147,6 +223,7 @@ const gameAudio = (() => {
       musicGain.gain.setValueAtTime(.24, time);
     }
     inArena = false;
+    setRoofMusic(null);
     musicSource?.stop();
     musicSource = null;
     musicContext?.suspend().catch(() => {});
@@ -168,5 +245,5 @@ const gameAudio = (() => {
   window.addEventListener('keydown', syncMusic);
   window.addEventListener('click', syncMenuAudio);
   window.addEventListener('keydown', syncMenuAudio);
-  return {cue, setPaused, startArena, leaveArena, setMenuHero, setElevatorRide};
+  return {cue, setPaused, startArena, leaveArena, setMenuHero, setElevatorRide, setRoofMusic};
 })();

@@ -117,9 +117,9 @@ function drawLiftRide(age){
   if(liftCabinReference.naturalWidth){
     ctx.drawImage(liftCabinReference,x,y,size,size);
     const panelY=y+Math.round(size*.144);
-    const firstTrip=roomMap===firstFloor;
-    if(firstTrip)label(progress<.80?'1':'2',center-10,panelY,16,'#c8ebff','center');
-    const arrowX=center+(firstTrip?11:0);
+    const displayFloor=floor+1+(progress>=.80?1:0);
+    label(String(displayFloor),center-10,panelY,16,'#c8ebff','center');
+    const arrowX=center+11;
     for(let row=0;row<5;row++)rect(arrowX-row,panelY-11+row,1+row*2,1,'#a6d9fd');
     rect(arrowX-1,panelY-6,3,4,'#a6d9fd');
   }else{

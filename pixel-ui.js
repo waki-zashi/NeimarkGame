@@ -83,7 +83,7 @@ const combatHud=(()=>{
       }
     }
   }
-  function draw(c,width,{player,hero,floor,location,rooftop,prologue,boss,attackStatus,rescue,clock,reduced,hard}){
+  function draw(c,width,{player,hero,floor,location,rooftop,prologue,boss,rescue,clock,reduced,difficultyLabel}){
     if(previousHp===undefined){previousHp=player.hp;hpBefore=player.hp;}
     if(player.hp!==previousHp){hpBefore=previousHp;previousHp=player.hp;changedAt=clock;}
     block(c,0,0,width,58,'#10182b');
@@ -99,11 +99,8 @@ const combatHud=(()=>{
       gauge(c,360,22,256,boss.hp/boss.max,'#f46b83');
       pixelText(c,(boss.hp+' / '+boss.max).replace('.',','),629,30,8,'#ecbac7');
     }
-    if(attackStatus||rescue){
-      const [text,color]=rescue?[rescue,'#adebd5']:attackStatus;
-      pixelText(c,text,488,rescue?33:47,12,color,'center',320);
-    }
-    pixelText(c,hard?'Сложный':'Лёгкий',width-265,19,8,hard?'#f5acaa':'#a9d6c6','right');
+    if(rescue)pixelText(c,rescue,488,33,12,'#adebd5','center',320);
+    pixelText(c,difficultyLabel,width-265,19,8,'#a8c6dc','right');
     if(hero==='mage'&&player.charging){
       const full=player.charge>=1,color=full?'#ffe5a0':'#72def4';
       pixelText(c,full?'Заряжено':'Заряд',298,20,8,color,'center');
