@@ -70,8 +70,11 @@ const bossSlamRadius=148;
 const bossFanAngles=[-.48,-.32,-.16,0,.16,.32,.48];
 const bossAttacks=['rush','vortex','slam','fan','ring','pulse','cross'];
 const bossFrenzy=['vortex','pulse','fan','rush','cross','ring','slam'];
-const clawWindup=1.55,clawRelease=.65,clawOrbit=5.8,clawReturn=.72,clawStagger=.48;
-const clawFlight=clawRelease+clawOrbit+clawReturn+(bossClawPivots.length-1)*clawStagger;
+const clawWindup=1.55,clawRelease=.65,clawReturn=.72,clawStagger=.48;
+function flightDuration(){
+ const orbit=difficulty===difficultyModes.easy?4.4:5.8;
+ return clawRelease+orbit+clawReturn+(bossClawPivots.length-1)*clawStagger;
+}
 const clawDockStagger=.34;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let passage=null,gate=0,shake=0,shock=null;
@@ -85,13 +88,14 @@ const difficultyModes={
   easy:{label:'Лёгкий',bossHp:48,warning:1.25,bossRecovery:1.22,waveBreak:.65,waveHeal:1,liftHeal:4,
     swordSpeed:204,mageSpeed:204,swordCooldown:0,swordReach:0,mageTap:.75,mageCooldown:.34},
   medium:{label:'Средний',bossHp:64,warning:1.12,bossRecovery:1.11,waveBreak:.50,waveHeal:.5,liftHeal:3.5,
-    swordSpeed:200,mageSpeed:194,swordCooldown:.03,swordReach:3,mageTap:.625,mageCooldown:.38},
+    swordSpeed:200,mageSpeed:194,swordCooldown:.03,swordReach:3,mageTap:.75,mageCooldown:.38},
   hard:{label:'Сложный',bossHp:96,warning:1,bossRecovery:1,waveBreak:.35,waveHeal:0,liftHeal:3,
-    swordSpeed:196,mageSpeed:183,swordCooldown:.06,swordReach:7,mageTap:.5,mageCooldown:.43}
+    swordSpeed:196,mageSpeed:183,swordCooldown:.06,swordReach:3,mageTap:.67,mageCooldown:.43}
 };
 let selectedDifficulty='easy',difficulty=difficultyModes.easy,attackTapped=false;
 const mageWeaponOffsets=[[32,-25],[25,-24],[30,-24]];
-const enemyTiming={bite:[.25,.35],runner:[.15,.25],ram:[.7,1.2],spit:[.45,.4],boss:[.85,.85]};
+const bugRange={bite:39,runner:41,ram:240,spit:310,boss:350};
+const enemyTiming={bite:[.25,.35],runner:[.20,.25],ram:[.7,1.2],spit:[.45,.4],boss:[.85,.85]};
 const bossRushDuration=1.25;
 function enemyWarnTime(kind){return enemyTiming[kind][0]*difficulty.warning;}
 const enemyColors={bite:'#ff6556',runner:'#a8ef61',ram:'#d99d68',spit:'#b080ec',boss:'#ff795e'};
@@ -130,7 +134,7 @@ function pane(id){
     pauseOverlay.hidden=true;
     pauseToggle.setAttribute('aria-expanded','false');
   }
-  const primary={menu:menuButtons()[0],story:$('#deploy'),result:$('#again')};
+  const primary={menu:menuButtons()[0],story:$('#deploy'),result:$('#retry').hidden?$('#again'):$('#retry')};
   if(primary[id])focusMenuItem(primary[id]);
   else if(id==='arena')document.activeElement?.blur();
 }
@@ -155,6 +159,7 @@ for(const button of difficultyButtons)button.onclick=()=>{
 };
 $('#full').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{});};
 $('#again').onclick=openMenu;
+$('#retry').onclick=()=>deploy(floor);
 function openMenu(){gameAudio.cue('ui/confirm.ogg',.26);pane('menu');menuUI();}
 $('#play').onclick=openMenu;
 $('#start').onclick=start;
@@ -202,9 +207,12 @@ function enter(){
   roofArrivals=[];
   enemies=roomMap===roof?roomMap.enemies.map(([kind,x,y])=>spawn(kind,x,y)):[];
 }
-function finish(win,fell=false){gameAudio.leaveArena();gameAudio.cue(win?'ui/victory.wav':'ui/defeat.wav',.57);pane('result');$('#ending').textContent=win?(captive==='pavel'?'Павел спасён!':'Роза спасена!'):fell?'Ты упал!':'Связь потеряна';
+function finish(win,fell=false){gameAudio.leaveArena();gameAudio.cue(win?'ui/victory.wav':'ui/defeat.wav',.57);
+  $('#retry').hidden=win||difficulty!==difficultyModes.easy;
+  $('#again span').hidden=!$('#retry').hidden;
+  pane('result');$('#ending').textContent=win?(captive==='pavel'?'Павел спасён!':'Роза спасена!'):fell?'Ты упал!':'Связь потеряна';
   $('#message').textContent=win?'Капсула открыта. Ядро снова под контролем.':fell?'Но никогда не поздно снова встать':'Баги захватили комнату. Попробуй ещё раз.';
-  $('#result').dataset.ending=win?captive:'loss';
+  $('#result').dataset.ending=win?captive:fell?'fall-'+hero:'loss';
   $('#result-state').textContent=win?'МИССИЯ ВЫПОЛНЕНА':'СИГНАЛ ПОТЕРЯН';
   showCopy($('#result'));}
 function liftOpening(){
@@ -231,6 +239,7 @@ function tickPassage(dt){
  passage.age+=dt;
  if(passage.fromEntrance&&!passage.changed&&passage.age>=.4){
    floor=0;
+   if(difficulty===difficultyModes.easy)player.hp=Math.min(8,player.hp+1);
    enter();
    passage.changed=true;
  }
@@ -258,7 +267,12 @@ function command(key){
    return;
  }
  if(screen==='story'){if(key==='ok')nextStory();return;}
- if(screen==='result'){if(key==='ok')$('#again').click();return;}
+ if(screen==='result'){
+   const buttons=$('#retry').hidden?[$('#again')]:[$('#retry'),$('#again')];
+   if(['up','down','left','right'].includes(key))moveMenuFocus(buttons,key==='up'||key==='left'?-1:1);
+   if(key==='ok')(buttons.includes(document.activeElement)?document.activeElement:buttons[0]).click();
+   return;
+ }
  if(key==='pause'){setArenaPaused(!paused);return;}
  if(paused){
    if(['up','down','left','right'].includes(key))moveMenuFocus(pauseButtons,key==='up'||key==='left'?-1:1);
@@ -268,8 +282,8 @@ function command(key){
  if(passage||elevator||player.hp<=0)return;
  if(key==='skill'&&player.skill<=0){
    player.skill=combatHud.abilityTime;
-   if(hero==='sword'){player.dash=.16;player.inv=.22;gameAudio.cue('hero/dash.ogg');}
-   else{player.guard=mageBarrierHoldUntil;player.barrierAge=0;gameAudio.cue('hero/shield-on.ogg');}
+   if(hero==='sword'){player.dash=.16;player.inv=Math.max(player.inv,.22);gameAudio.cue('hero/dash.ogg');}
+   else{player.guard=barrierDuration();player.barrierAge=0;gameAudio.cue('hero/shield-on.ogg');}
  }
 }
 const bindings={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Enter:'ok',Space:'ok',KeyZ:'ok',KeyX:'skill',ShiftLeft:'skill',ShiftRight:'skill',Escape:'pause'};
@@ -332,7 +346,8 @@ const enemyHits=['enemies/enemy-hit-2.mp3','enemies/enemy-hit-3.mp3'];
 let nextEnemyHit=0;
 function damage(e,source,amount=1,spellHit=false){
  if(e.hp<=0||e.submerged||infectedCombat.blocks(e,source))return;
- e.hp=Math.max(0,e.hp-amount*(e.armorExposed?2:1));
+ const dealt=amount*(e.armorExposed?2:1);
+ e.hp=Math.max(0,Math.round((e.hp-dealt)*100)/100);
  if(spellHit&&e.kind!=='boss'){
    gameAudio.cue('hero/mage-shell-hit.wav',.49,65);
  }else if(gameAudio.cue(enemyHits[nextEnemyHit],.38,80,'enemy-hit')){
@@ -465,7 +480,11 @@ function advanceAttack(dt){
  const inArc=o=>Math.cos(aim(player,o)-player.swing)>.12;
  const targets=enemies.filter(e=>e.hp>0&&!e.submerged&&dist(player,e)<reach+e.size*.25&&inArc(e)&&pathClear(player,e,solids));
  const breakables=solids.filter(o=>o.max&&dist(player,o)<reach+16&&inArc(o)&&pathClear(player,o,solids.filter(p=>p!==o)));
- for(const e of targets)damage(e,player);
+ for(const e of targets){
+   const finisher=player.combo===2;
+   damage(e,player,finisher?1.5:1);
+   if(finisher&&e.hp>0&&e.kind!=='boss'&&e.phase==='hunt')slide(e,aim(player,e),12,1);
+ }
  for(const o of breakables)hitProp(o);
 }
 const roofBossActions={
@@ -478,7 +497,7 @@ const roofBossActions={
  impact(amount){shake=Math.max(shake,amount);},
  hurt(source){hurt(source);},
  launchClaws(boss){
-   boss.time=clawFlight;boss.clawSweep=0;boss.clawsLoose=1;
+   boss.time=flightDuration();boss.clawSweep=0;boss.clawsLoose=1;
  },
  tickClaws(boss,dt){
    boss.time-=dt;
@@ -500,7 +519,7 @@ function enemyAI(e,dt){
  if(e.phase==='rush'){const oldX=e.x,oldY=e.y;slide(e,e.angle,480,dt);if(dist(e,player)<e.size*.32+13)hurt(e);if(Math.hypot(e.x-oldX,e.y-oldY)<dt*100||e.time<=0||e.x<=(e.kind==='boss'?83:43)||e.x>=(e.kind==='boss'?877:917)||e.y<=(e.kind==='boss'?192:150)||e.y>=493){e.phase='rest';e.time=enemyTiming[e.kind][1];if(e.kind==='ram')e.strike=.24;flashAt(e);burst(e,'#ffc177');if(screen==='arena')gameAudio.cue('enemies/ram-impact.wav',.39);}return;}
  if(e.phase==='warn'){if(e.time>0)return;
    if(e.kind==='boss')gameAudio.cue('boss/robot-'+e.move+'.wav',.58);
-   if(e.move==='vortex'){e.phase='vortex';e.time=clawFlight;e.clawSweep=0;e.clawsLoose=1;return;}
+   if(e.move==='vortex'){e.phase='vortex';e.time=flightDuration();e.clawSweep=0;e.clawsLoose=1;return;}
    if(e.move==='rush'){if(e.kind==='ram')gameAudio.cue('enemies/ram-start.wav',.38);e.phase='rush';e.time=e.kind==='ram'?.5:bossRushDuration;return;}
    if(e.move==='spit'){gameAudio.cue('enemies/spit-shot.ogg',.31);shoot(e,e.angle,false,178,'#abff72');}
    if(e.move==='ring'||e.move==='fan'){
@@ -525,7 +544,7 @@ function enemyAI(e,dt){
    if(e.move==='bite')gameAudio.cue('enemies/bite.wav',.30,110);
    if(e.move==='slam'||e.move==='bite'){if(d<(e.move==='slam'?bossSlamRadius:49)&&pathClear(e,player,solidProps()))hurt(e);burst(e,'#ffc277');}
    e.strike=.20;e.phase='rest';e.time=enemyTiming[e.kind][1];return;}
- const trigger={bite:39,runner:41,ram:285,spit:310,boss:350}[e.kind];
+ const trigger=bugRange[e.kind];
  if(d<trigger&&e.time<=0){
    e.move={bite:'bite',runner:'bite',ram:'rush',spit:'spit'}[e.kind];
    if(e.kind==='boss'){
@@ -566,7 +585,7 @@ function flyingClaw(boss,index,age){
  const home=clawHome(boss,index);
  const localAge=age-index*clawStagger;
  // Retract in the inverse order so the same illustrated sockets are used both ways.
- const finish=clawFlight-index*(clawDockStagger+clawStagger);
+ const finish=flightDuration()-index*(clawDockStagger+clawStagger);
  const orbitEnd=finish-clawReturn;
  const orbitAge=clamp(localAge-clawRelease,0,orbitEnd-clawRelease);
  const orbit=clawOrbitPoint(boss,index,orbitAge);
@@ -587,7 +606,7 @@ function tickClawVortex(boss,dt){
    gameAudio.cue('boss/robot-grip.wav',.5);
    return;
  }
- const age=clawFlight-boss.time;
+ const age=flightDuration()-boss.time;
  const loose=Math.min(bossClawPivots.length,1+Math.floor(age/clawStagger));
  if(loose>boss.clawsLoose){
    boss.clawsLoose=loose;
@@ -643,7 +662,11 @@ function update(dt,input){
    if(gate<=.85&&nextGate>.85)gameAudio.cue('world/gate-open.ogg',.44);
    gate=nextGate;
  }
- for(const k of ['attack','cd','skill','guard','dash','inv','flash'])player[k]=Math.max(0,player[k]-dt);
+ for(const k of ['skill','guard','dash','inv','flash'])player[k]=Math.max(0,player[k]-dt);
+ if(player.dash<=0){
+   player.attack=Math.max(0,player.attack-dt);
+   player.cd=Math.max(0,player.cd-dt);
+ }
  const pressed=(a,b)=>Number(keys.has(a)||keys.has(b));
  const x=input.x+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft'),y=input.y+pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp');
  player.walk=Math.hypot(x,y)>.1;
@@ -756,7 +779,7 @@ function tickRoofBreach(dt){
 }
 function overRoofBreach(actor){
  const {x,y,rx,ry,breakTime}=roofBreach;
- if(breachAge<breakTime)return false;
+ if(breachAge<roofBreach.endTime)return false;
  const px=(actor.x-x)/rx,py=(actor.y-y)/ry;
  let inside=false;
  for(let i=0,j=breachRim.length-1;i<breachRim.length;j=i++){
@@ -779,19 +802,21 @@ function drawKitchenBelow(){
  ctx.save();
  traceRoofBreach();
  ctx.clip();
- rect(x-rx*1.25,y-ry*1.3,rx*2.5,ry*2.6,'#332637');
+ rect(x-120,y-52,240,106,'#22172f');
  for(let row=0;row<5;row++){
-   for(let col=0;col<9;col++){
-     rect(x-114+col*26,y-11+row*11,25,10,(row+col)%2?'#9c785e':'#c39d78');
+   for(let col=0;col<10;col++){
+     const tile=(row+col)%2?'core-room-tile-a':'core-room-tile-b';
+     worldImage(tile,x-120+col*24,y-12+row*12,24,12);
    }
  }
- worldImage('common-wall',x-115,y-49,230,30);
- worldImage('common-kitchen',x-84,y-39,105,47);
- worldImage('common-fridge',x+43,y-38,29,44);
- rect(x+10,y-21,26,3,'#f9d5a1');
- rect(x+12,y-18,22,10,'#906354');
- rect(x+14,y-8,2,7,'#5e3d3f');rect(x+30,y-8,2,7,'#5e3d3f');
- glow(ctx,x-13,y-12,54,'#ffb566',.55);
+ worldImage('core-room-wall',x-115,y-49,230,40);
+ worldImage('core-room-kitchen',x-79,y-34,110,33);
+ worldImage('core-room-fridge',x+34,y-38,23,40);
+ worldImage('core-room-wall-crack',x+57,y-30,43,26);
+ worldImage('core-room-glitch-fracture',x-47,y+7,27,13);
+ worldImage('core-room-glitch',x+23,y+5,20,16);
+ glow(ctx,x-14,y-11,64,'#ef24cb',.44);
+ glow(ctx,x+37,y+7,35,'#9b37ff',.38);
  roofBossFeatures.drawKitchen(ctx,enemies.find(enemy=>enemy.kind==='boss'),x,y);
  rect(x-rx*1.25,y+ry*.68,rx*2.5,28,'#211d36b0');
  ctx.restore();
@@ -815,7 +840,7 @@ function drawRoofBreach(){
    traceRoofBreach(scale,drop);ctx.fillStyle=color;ctx.fill();
  }
  drawKitchenBelow();
- glow(ctx,x-12,y+5,118,'#f8af6a',.19);
+ glow(ctx,x-12,y+5,118,'#c644fa',.23);
  for(let i=0;i<38;i++){
    const angle=i*2.39996,age=breachAge-breakTime;
    const progress=clamp((age-i%7*.045)/(.57+i%5*.13),0,1);
@@ -1182,14 +1207,14 @@ function drawBattleFx(name,index,x,y,size,angle=0,offset=0,alpha=1,thickness=1){
  ctx.restore();
 }
 function drawVortexBoss(boss,size){
- const age=boss.phase==='warn'?-boss.time:boss.phase==='rest'?clawFlight:clawFlight-boss.time;
+ const age=boss.phase==='warn'?-boss.time:boss.phase==='rest'?flightDuration():flightDuration()-boss.time;
  const claws=bossClawPivots.map((_,i)=>flyingClaw(boss,i,age));
  const loose=claws.map(claw=>claw.localAge>=0&&claw.localAge<claw.finish);
  const count=loose.filter(Boolean).length;
  const warning=boss.phase==='warn',run=boss.roofCombat?.run;
  const windup=run?run.spec.prep*run.timing:clawWindup;
- const progress=warning?clamp(1-boss.time/windup,0,1):clamp(age/clawFlight,0,1);
- const returning=age>clawFlight-(bossClawPivots.length-1)*clawDockStagger-clawReturn;
+ const progress=warning?clamp(1-boss.time/windup,0,1):clamp(age/flightDuration(),0,1);
+ const returning=age>flightDuration()-(bossClawPivots.length-1)*clawDockStagger-clawReturn;
  const frame=roofBossAnimation.vortexFrame(warning,progress,count,returning);
  if(!roofBossAnimation.vortex(ctx,boss,size,frame))drawClip('boss','idle',0,boss.x,boss.y,size,1);
  const scale=bossSpriteScale(size);
@@ -1259,13 +1284,13 @@ function bugPose(bug){
  }
  return ['walk',0];
 }
-const mageBarrierHoldUntil=.8;
-const mageBarrierEnd=mageBarrierHoldUntil+actorClips.mage.barrierOff[0];
+function barrierDuration(){return difficulty===difficultyModes.easy?.8:difficulty===difficultyModes.medium?.75:.7;}
+function barrierEnd(){return barrierDuration()+actorClips.mage.barrierOff[0];}
 function mageBarrierPose(age){
  const activation=actorClips.mage.barrierOn[0];
  if(age<activation)return ['barrierOn',age];
- if(age<mageBarrierHoldUntil)return ['barrierHold',age-activation];
- return ['barrierOff',age-mageBarrierHoldUntil];
+ if(age<barrierDuration())return ['barrierHold',age-activation];
+ return ['barrierOff',age-barrierDuration()];
 }
 function drawMageEffects(o){
  if(o.hp<=0)return;
@@ -1285,11 +1310,11 @@ function drawMageEffects(o){
    rect(x-2,y-2,4,4,color);
    if(full)rect(x-1,y-1,2,2,'#fff8e4');
  }
- if(o.barrierAge<mageBarrierEnd){
+ if(o.barrierAge<barrierEnd()){
    const age=o.barrierAge;
    const activation=actorClips.mage.barrierOn[0];
-   const progress=age<mageBarrierHoldUntil?clamp(age/activation,0,1):
-     clamp((mageBarrierEnd-age)/actorClips.mage.barrierOff[0],0,1);
+   const progress=age<barrierDuration()?clamp(age/activation,0,1):
+     clamp((barrierEnd()-age)/actorClips.mage.barrierOff[0],0,1);
    drawBattleFx('mage-barrier-fx',Math.min(5,Math.floor(progress*6)),o.x,o.y-19,108,0,0,progress*.8);
  }
  if(o.attack>0){
@@ -1447,7 +1472,7 @@ function render(){
            releasePose+(progress-mageCastRelease)/(1-mageCastRelease)*(1-releasePose);
          age=pose*o.attackLength;
        }else{clip='attack'+o.combo;age=o.attackLength-o.attack;}
-     }else if(kind==='mage'&&!o.walk&&o.barrierAge<mageBarrierEnd){
+     }else if(kind==='mage'&&!o.walk&&o.barrierAge<barrierEnd()){
        [clip,age]=mageBarrierPose(o.barrierAge);
      }else if(kind==='mage'&&o.charging&&!o.walk){
        clip='cast0';age=.04+o.charge*.075;

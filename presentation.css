@@ -135,3 +135,12 @@ canvas {image-rendering:pixelated;}
   header {flex-wrap:wrap;gap:8px}
   .cabinet-controls {justify-content:flex-start}
 }
+
+#retry:not([hidden]) {margin:0 12px 10px 0;}
+#retry[hidden], #again span[hidden] {display:none;}
+#result[data-ending="fall-sword"] {background-image:url(assets/scenes/fall-sword.png);}
+#result[data-ending="fall-mage"] {background-image:url(assets/scenes/fall-mage.png);}
+#result[data-ending^="fall-"] {image-rendering:pixelated;background-position:65% center;}
+#result[data-ending^="fall-"]::before {background:linear-gradient(90deg,#090e21cf,#0b0e2266 33%,transparent 57%);}
+#result[data-ending^="fall-"] .tag {color:#ebabff;}
+#result[data-ending^="fall-"] p {max-width:28ch;}

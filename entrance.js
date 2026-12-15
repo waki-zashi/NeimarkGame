@@ -10,7 +10,8 @@ const entrance={
   enemies:[['bite',317,371],['bite',465,409],['runner',591,361],['runner',800,406],
     ['spit',887,361],['bite',664,461],['runner',402,461],['bite',936,460]],
   waves:[['bite','bite','runner','runner','spit']],
-  easyWaves:[['bite','bite','runner','runner']]
+  easyWaves:[['bite','bite','runner']],
+  mediumWaves:[['bite','bite','runner','spit']]
 };
 const entranceArt=new Image();
 entranceArt.src='assets/scenes/entrance-courtyard.png';

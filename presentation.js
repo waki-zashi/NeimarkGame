@@ -29,6 +29,18 @@ function paintSceneEffects(now,screen,reduce){
   p.clearRect(0,0,c.width,c.height);
   if(reduce)return;
   const time=now/1000;
+  if(scene.dataset.ending?.startsWith('fall-')){
+    for(let i=0;i<38;i++){
+      const progress=(time*(.21+.047*(i%6))+i*.618)%1;
+      const x=458+Math.cos(i*2.4)*(58+progress*150);
+      const y=276-progress*290;
+      p.globalAlpha=.72*Math.sin(progress*Math.PI);
+      p.fillStyle=i%3?'#eb8dff':'#acdcff';
+      p.fillRect(Math.round(x),Math.round(y),2,2+i%4);
+    }
+    p.globalAlpha=1;
+    return;
+  }
   const rose=screen==='result'&&scene.dataset.ending==='roza';
   const success=screen==='result'&&scene.dataset.ending!=='loss';
   for(let i=0;i<24;i++){

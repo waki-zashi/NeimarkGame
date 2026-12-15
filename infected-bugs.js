@@ -62,10 +62,12 @@ const infectedCombat = (() => {
       other.phase==='hunt'&&dist(other,e)<285)
       .sort((a,b)=>dist(a,e)-dist(b,e)).slice(0,2);
   }
+  function windup(kind){
+    return infectedKinds[kind].windup*difficulty.warning+(kind==='drill'&&difficulty===difficultyModes.easy?.15:0);
+  }
   function begin(e){
-    const config=infectedKinds[e.kind];
     e.phase='warn';
-    e.time=config.windup*difficulty.warning;
+    e.time=windup(e.kind);
     e.animationAge=0;
     e.angle=aim(e,player);
     e.target=targetFor(e);
@@ -151,6 +153,10 @@ const infectedCombat = (() => {
     e.strike=.26;
     rest(e);
   }
+  function anotherCharging(e){
+    return difficulty===difficultyModes.easy&&enemies.some(ally=>ally!==e&&ally.hp>0&&
+      infectedKinds[ally.kind]&&(ally.phase==='warn'||ally.phase==='strike'));
+  }
   function updateEnemy(e,dt){
     const config=infectedKinds[e.kind];
     e.flash=Math.max(0,e.flash-dt);
@@ -169,9 +175,7 @@ const infectedCombat = (() => {
     const range=dist(e,player);
     const sight=pathClear(e,player,solidProps());
     const canArc=e.kind==='leaper'||e.kind==='mortar'||e.kind==='drill'||e.kind==='core';
-    const anotherCharging=difficulty===difficultyModes.easy&&enemies.some(ally=>ally!==e&&ally.hp>0&&
-      infectedKinds[ally.kind]&&(ally.phase==='warn'||ally.phase==='strike'));
-    if(!anotherCharging&&e.time<=0&&range<config.range&&(sight||canArc)){
+    if(!anotherCharging(e)&&e.time<=0&&range<config.range&&(sight||canArc)){
       begin(e);
       return;
     }
@@ -218,10 +222,13 @@ const infectedCombat = (() => {
       if(contact){hurt(contact);h.hit=true;}
       if(h.style==='signal'){
         const ally=h.ally;
-        const urgent=ally.phase==='hunt';
+        const urgent=ally.phase==='hunt'&&dist(ally,player)<(infectedKinds[ally.kind]?.range??bugRange[ally.kind])&&
+          pathClear(ally,player,solidProps());
         const angle=aim(ally,player);
-        if(urgent&&infectedKinds[ally.kind])begin(ally);
-        else if(urgent&&dist(ally,player)<310&&pathClear(ally,player,solidProps())){
+        if(urgent&&infectedKinds[ally.kind]){
+          if(!anotherCharging(ally))begin(ally);
+        }
+        else if(urgent){
           ally.phase='warn';
           ally.animationAge=0;
           ally.angle=angle;
@@ -284,7 +291,7 @@ const infectedCombat = (() => {
       return;
     }
     if(phase!=='warn')return;
-    const load=1-e.time/(config.windup*difficulty.warning);
+    const load=1-e.time/(windup(e.kind));
     const c=config.color;
     if(kind==='leaper'||kind==='drill')ring(at,kind==='leaper'?32:37,c,load);
     if(kind==='hook'||kind==='shield'){
@@ -373,7 +380,7 @@ const infectedCombat = (() => {
     const side=Math.round(e.size*1.23);
     ctx.save();
     ctx.imageSmoothingEnabled=false;
-    const charge=e.phase==='warn'?clamp(1-e.time/(infectedKinds[e.kind].windup*difficulty.warning),0,1):0;
+    const charge=e.phase==='warn'?clamp(1-e.time/(windup(e.kind)),0,1):0;
     const brace=!reduced.matches&&charge>.5?Math.round(Math.sin(e.animationAge*48)*1.3):0;
     ctx.translate(Math.round(e.x+brace),Math.round(e.y-jump+11));
     ctx.scale(face,1);

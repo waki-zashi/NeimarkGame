@@ -61,7 +61,10 @@ const combatHud=(()=>{
     '012222210','001222100','000121000','000010000'
   ];
   let previousHp,changedAt=0,hpBefore=0;
-  const abilityTime=1.35;
+  function abilityTime(){
+    if(hero==='sword'||difficulty===difficultyModes.easy)return 1.35;
+    return difficulty===difficultyModes.medium?1.5:1.6;
+  }
   function reset(){previousHp=undefined;}
   function block(c,x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h);}
   function gauge(c,x,y,w,value,color){
@@ -116,12 +119,12 @@ const combatHud=(()=>{
     }
     const active=hero==='mage'?player.guard:player.dash;
     const ready=player.skill<=0;
-    const value=active>0?active/(hero==='mage'?mageBarrierHoldUntil:.16):1-player.skill/abilityTime;
+    const value=active>0?active/(hero==='mage'?barrierDuration():.16):1-player.skill/abilityTime();
     const name=hero==='mage'?'Барьер':'Рывок';
     const state=active>0?'Активен':ready?'Готов':Math.ceil(player.skill*10)/10+'с';
     pixelText(c,name,heartsX,44,8,'#c8d8eb');
     gauge(c,heartsX+47,36,81,value,active>0?'#73dbea':ready?'#89ebbd':'#d99e6d');
     pixelText(c,state,heartsX+137,44,8,active>0?'#9aefff':'#ffe6b7');
   }
-  return {draw,reset,abilityTime};
+  return {draw,reset,get abilityTime(){return abilityTime();}};
 })();

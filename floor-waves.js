@@ -35,6 +35,7 @@ const waves = (() => {
     const kinds=[...rounds()[index-1]];
     if(difficulty===difficultyModes.hard)return kinds;
     if(difficulty===difficultyModes.easy&&roomMap.easyWaves)return [...roomMap.easyWaves[index-1]];
+    if(difficulty===difficultyModes.medium&&roomMap.mediumWaves)return [...roomMap.mediumWaves[index-1]];
     const trimmedWaves=difficulty===difficultyModes.medium?index-2:index-1;
     for(let i=0;i<trimmedWaves;i++){
       const extra=kinds.findIndex((kind,j)=>!infectedKinds[kind]&&kinds.lastIndexOf(kind)>j);
@@ -42,7 +43,7 @@ const waves = (() => {
     }
     return kinds;
   }
-  let index, pause, pending, reinforcements, reinforcementDelay;
+  let initialGroupSize, index, pause, pending, reinforcements, reinforcementDelay;
   function reset(){
     index=1;
     pause=.4;
@@ -76,6 +77,27 @@ const waves = (() => {
     }
     gameAudio.cue('world/floor-transition.ogg',.23);
   }
+  function startWave(kinds){
+    const easy=difficulty===difficultyModes.easy;
+    const hard=difficulty===difficultyModes.hard;
+    const later=(kind,count,delay)=>{
+      for(let i=0;i<count;i++){
+        const pos=kinds.lastIndexOf(kind);
+        if(pos>=0)reinforcements.push(...kinds.splice(pos,1));
+      }
+      reinforcementDelay=delay;
+    };
+    if(floor===-1&&!easy&&!hard)later('spit',2,1.5);
+    if(floor===0&&index===3&&hard)later('hook',2,1.5);
+    if(floor===1&&index===2&&!hard)later('shield',2,1.2);
+    if(floor===3&&index===1)later('spit',3,easy?1.5:.4);
+    if(floor===4&&index===3&&hard)later('runner',3,2.8);
+    if(floor===5&&index===3){
+      for(const kind of ['sync','core','ram','runner','runner','spit'])later(kind,1,5);
+    }
+    initialGroupSize=kinds.length;
+    queue(kinds);
+  }
   function update(dt){
     if(cleared)return;
     if(pause>0){
@@ -83,14 +105,12 @@ const waves = (() => {
       if(pause>0)return;
       const rosterKinds=roster();
       const kinds=rosterKinds.concat(rosterKinds);
-      const firstGroup=difficulty===difficultyModes.hard&&floor>=4&&index===rounds().length?kinds.length-3:kinds.length;
-      queue(kinds.slice(0,firstGroup));
-      reinforcements=kinds.slice(firstGroup);
-      reinforcementDelay=2.8;
+      startWave(kinds);
     }
     if(reinforcements.length){
       reinforcementDelay-=dt;
-      if(reinforcementDelay<=0){
+      const sixDefeated=floor===5&&enemies.length+pending.length<=initialGroupSize-6;
+      if(reinforcementDelay<=0||sixDefeated){
         queue(reinforcements);
         reinforcements=[];
       }

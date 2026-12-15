@@ -20,7 +20,16 @@ const roofBossFeatures=(()=>{
   };
   const eyeEnd=2.8, armorTurn=1.22;
   const webTimes=[.45,1.08,1.71,2.28], cassetteTimes=[.64,1.09,1.53,1.96];
-  const burrowTimes=[.84,1.51,2.19], pincerTimes=[.28,1.22];
+  const burrowTimes=[.92,1.76,2.52], pincerTimes=[.28,1.58];
+  const burrowLead=.72;
+  function track(run,t,player){
+    if(run.key==='burrow'){
+      for(const [i,beat] of burrowTimes.entries()){
+        if(!run.spots[i]&&t>=beat-burrowLead)run.spots[i]=center(player.x,player.y);
+      }
+    }
+    if(run.key==='pincer'&&!run.jaws[1]&&t>=.95)run.jaws[1]=center(player.x,player.y);
+  }
 
   const eyeRelease=.07,eyeDock=.09;
   function eyeDetached(t){return t>eyeRelease&&t<eyeEnd-eyeDock;}
@@ -96,11 +105,10 @@ const roofBossFeatures=(()=>{
         .map((point,i)=>({point,beat:cassetteTimes[i]}))}),shapes:cassetteShapes},
     armor:{name:'Броня на выброс',prep:1.04,active:2.36,rest:.94,cue:'robot-ring',beats:[0,armorTurn],
       setup:({target,origin})=>({reach:[235,204,238,216,224,210],heading:Math.atan2(target.y-origin.y,target.x-origin.x)}),shapes:armorShapes},
-    burrow:{name:'Погоня под крышей',prep:1.02,active:2.66,rest:.91,cue:'robot-breach',beats:burrowTimes,
-      setup:({target})=>({spots:[center(target.x-112,target.y-68),center(target.x+110,target.y+47),
-        center(target.x-60,target.y+105)]}),shapes:burrowShapes},
-    pincer:{name:'Двойной захват',prep:1.09,active:2.02,rest:.84,cue:'robot-slam',beats:pincerTimes,
-      setup:({target,origin})=>({jaws:[center(target.x,target.y),center(target.x+(target.x>480?-96:96),target.y-73)],
+    burrow:{name:'Погоня под крышей',prep:1.02,active:2.94,rest:.91,cue:'robot-breach',beats:burrowTimes,
+      setup:()=>({spots:[]}),shapes:burrowShapes},
+    pincer:{name:'Двойной захват',prep:1.09,active:2.36,rest:.84,cue:'robot-slam',beats:pincerTimes,
+      setup:({target,origin})=>({jaws:[center(target.x,target.y)],
         heading:Math.atan2(target.y-origin.y,target.x-origin.x)+Math.PI/2}),shapes:pincerShapes}
   };
 
@@ -209,9 +217,20 @@ const roofBossFeatures=(()=>{
     }else if(key==='burrow'){
       for(const [i,beat] of burrowTimes.entries()){
         const age=t-beat;
-        if(warning&&i>0||!warning&&(age<-.46||age>.43))continue;
+        if(warning||!run.spots[i]||age>.43)continue;
         const point=run.spots[i];
-        crack(c,point,color,warning?p:cap((age+.46)/.46,0,1));
+        const from=i?run.spots[i-1]:roofBreach;
+        const progress=cap(1+age/burrowLead,0,1);
+        let last=from;
+        for(let j=1;j<=Math.floor(progress*14);j++){
+          const next=mix(from,point,j/14);
+          if(j<14)next.y+=j%2?5:-5;
+          line(c,last,next,'#211934',5);
+          line(c,last,next,color,2);
+          last=next;
+        }
+        crack(c,point,color,progress);
+        if(age<0)circle(c,point,60*(1-progress),'#ffedc6',2);
         if(!warning&&age>=0&&age<.31){
           const lift=Math.sin(age/.31*Math.PI)*34;
           for(const sign of [-1,1]){
@@ -223,7 +242,7 @@ const roofBossFeatures=(()=>{
     }else if(key==='pincer'){
       for(const [i,beat] of pincerTimes.entries()){
         const age=t-beat;
-        if(warning&&i>0||!warning&&(age<-.45||age>.75))continue;
+        if(!run.jaws[i]||(!warning&&age>.75))continue;
         for(const sign of [-1,1]){
           const twitch=warning&&sign<0?Math.max(0,Math.sin(p*Math.PI*5))*.09:0;
           const {tip,back}=pincerPoint(run,i,sign,warning?twitch:age);
@@ -241,7 +260,7 @@ const roofBossFeatures=(()=>{
     }
   }
   function mode(run,t){
-    return {submerged:run.key==='burrow'&&t<2.32,exposed:run.key==='armor'&&t>.21&&t<2.28};
+    return {submerged:run.key==='burrow'&&t<2.83,exposed:run.key==='armor'&&t>.21&&t<2.28};
   }
   function drawKitchen(c,boss,x,y){
     const fight=boss?.roofCombat;
@@ -259,5 +278,5 @@ const roofBossFeatures=(()=>{
     pixel(c,cx+9,y-5,4,4,'#ff7461');
     c.restore();
   }
-  return {patterns,palette,stance,draw,mode,drawKitchen,eyeDetached,eyePoint,eyeSize};
+  return {track,patterns,palette,stance,draw,mode,drawKitchen,eyeDetached,eyePoint,eyeSize};
 })();

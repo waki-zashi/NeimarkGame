@@ -12,8 +12,29 @@ const roofBossCombat=(()=>{
   const box=(x,y,w,h,kind)=>({x,y,w,h,kind,shape:'box'});
   const ring=(point,r,thickness,kind)=>({...point,r,thickness,kind,shape:'ring'});
   const order=['scan','eye','blocks','vortex','ping','spiral','pincer','burrow','core'];
+  function nextPattern(combat,boss){
+    const cycle=combat.next++;
+    if(difficulty!==difficultyModes.hard)return order[cycle%order.length];
+    if(boss.hp<=boss.max/2&&!combat.enraged){
+      combat.enraged=true;
+      combat.deck=['armor','spiral','eye','core'];
+    }
+    if(!combat.deck&&cycle<order.length)return order[cycle];
+    if(!combat.deck?.length){
+      combat.deck=[...order];
+      for(let i=combat.deck.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [combat.deck[i],combat.deck[j]]=[combat.deck[j],combat.deck[i]];
+      }
+      if(combat.deck[0]===boss.move)combat.deck.push(combat.deck.shift());
+    }
+    return combat.deck.shift();
+  }
+  function sawGap(wave){
+    return {start:[2,4,2][wave],rows:wave===1&&difficulty===difficultyModes.easy?3:2};
+  }
   const scanOffsets=[0,.54,1.08], scanHold=.36;
-  const spiralOffsets=[0,.34], spiralSpeed=[242,264];
+  const spiralOffsets=[0,.34,.72], spiralSpeed=[242,264,248];
   const coreTimes=[0,.49,.98,1.51];
   const impact={scan:4,spiral:3,ping:5,blocks:4,core:7,vortex:5,eye:5,web:3,cassette:5,armor:6,burrow:9,pincer:7};
   const patterns={
@@ -22,7 +43,7 @@ const roofBossCombat=(()=>{
         return {lanes:target.x<480?[2,0,1]:[0,2,1]};
       },shapes:scanShapes},
     spiral:{name:'Фаервол-водоворот',prep:1.05,active:3.25,rest:.72,quietAfter:.43,
-      cue:'robot-ring',beats:spiralOffsets,setup:({target,origin})=>({heading:angle(origin,target)}),shapes:spiralShapes},
+      cue:'robot-ring',beats:spiralOffsets.slice(0,2),setup:({target,origin})=>({heading:angle(origin,target)}),shapes:spiralShapes},
     ping:{name:'Ротор ядра',prep:1.26,active:3.9,rest:.84,cue:'robot-pulse',
       beats:[0,1.3,2.6],setup:({target})=>({heading:angle({x:480,y:320},target)}),shapes:rotorShapes},
     blocks:{name:'Рельсовые пилы',prep:1.12,active:4.7,rest:.78,cue:'robot-cross',
@@ -35,17 +56,18 @@ const roofBossCombat=(()=>{
 
   function scanStrip(lane){
     const width=(field.right-field.left)/3;
-    return box(field.left+lane*width+10,field.top,width-20,field.bottom-field.top,'scan');
+    const inset=difficulty===difficultyModes.hard?4:10;
+    return box(field.left+lane*width+inset,field.top,width-2*inset,field.bottom-field.top,'scan');
   }
   function scanShapes(run,t){
     return run.lanes.flatMap((lane,i)=>t>=scanOffsets[i]&&t<scanOffsets[i]+scanHold?[scanStrip(lane)]:[]);
   }
   function spiralShapes(run,t){
     const shapes=[];
-    for(let i=0;i<2;i++){
+    for(let i=0;i<(run.enraged?3:2);i++){
       const age=t-spiralOffsets[i];
       if(age<0)continue;
-      const r=36+age*spiralSpeed[i],sign=i===0?1:-1;
+      const r=36+age*spiralSpeed[i],sign=i%2===0?1:-1;
       const rotation=run.heading+sign*(age*1.03+.63*i);
       // Three consecutive slots are empty on both sides of each 18-port ring.
       for(let slot=0;slot<18;slot++){
@@ -59,7 +81,7 @@ const roofBossCombat=(()=>{
   const hub={x:480,y:320};
   function rotorShapes(run,t){
     const shapes=[];
-    const turn=t*1.12-.13*Math.sin(t*3);
+    const turn=t*(difficulty===difficultyModes.easy?.83:1.12)-.13*Math.sin(t*3);
     for(let i=0;i<4;i++){
       const a=run.heading+turn+i*tau/4;
       const start=polar(hub,a,36),end=polar(hub,a,510);
@@ -75,9 +97,9 @@ const roofBossCombat=(()=>{
       const age=t-wave*1.2;
       if(age<0||age>2.3)continue;
       const x=480+run.side*(age*420-483);
-      const gap=[2,4,2][wave];
+      const gap=sawGap(wave);
       for(let row=0;row<8;row++){
-        if(row===gap||row===gap+1)continue;
+        if(row>=gap.start&&row<gap.start+gap.rows)continue;
         shapes.push(dot({x,y:159+row*47},24,'blocks'));
       }
     }
@@ -161,11 +183,13 @@ const roofBossCombat=(()=>{
         api.walk(boss,dt);
         return;
       }
-      const cycle=combat.next++,key=order[cycle%order.length],base=patterns[key];
+      const cycle=combat.next,key=nextPattern(combat,boss),base=patterns[key];
       const spec={...base,prep:base.prep*difficulty.warning,rest:base.rest*difficulty.bossRecovery};
       const origin={x:boss.x,y:boss.y},target={x:api.player.x,y:api.player.y};
       const timing=difficulty===difficultyModes.hard&&boss.hp<=boss.max/2?.88:1;
-      combat.run={key,spec,origin,target,timing,...spec.setup({origin,target,cycle})};
+      if(key==='spiral'&&combat.enraged)spec.beats=spiralOffsets;
+      if(key==='core'||key==='burrow')spec.rest=Math.max(spec.rest,1.2*(difficulty===difficultyModes.hard?1.22:1));
+      combat.run={key,spec,origin,target,timing,enraged:combat.enraged,...spec.setup({origin,target,cycle})};
       boss.move=key;
       boss.phase='warn';boss.time=spec.prep*timing;
       api.cue('robot-warn',.38);
@@ -202,6 +226,7 @@ const roofBossCombat=(()=>{
           const follow=Math.min(1,dt*125/(Math.hypot(dx,dy)||1));
           run.target.x+=dx*follow;run.target.y+=dy*follow;
         }
+        roofBossFeatures.track(run,t,api.player);
         const mode=roofBossFeatures.mode(run,t);
         if(boss.submerged&&!mode.submerged){
           const exit=run.spots.at(-1);
@@ -220,13 +245,15 @@ const roofBossCombat=(()=>{
           return;
         }
       }
-      boss.submerged=false;boss.armorExposed=false;
+      boss.submerged=false;
+      boss.armorExposed=run.key==='core'||run.key==='burrow';
       boss.phase='rest';boss.time=spec.rest;
       change(combat,State.COOLDOWN);
       if(run.key==='core')api.cue('robot-servo',.39);
       return;
     }
     if(combat.age>=spec.rest){
+      boss.armorExposed=false;
       boss.phase='hunt';boss.animationAge=0;
       change(combat,State.IDLE);
     }
@@ -360,16 +387,16 @@ const roofBossCombat=(()=>{
         const until=wave*1.2+(active?-t:spec.prep-t);
         if(until<0||until>spec.prep)continue;
         const x=run.side===1?52:908;
-        const gap=[2,4,2][wave];
+        const gap=sawGap(wave);
         c.save();c.globalAlpha=.45+.5*(1-until/spec.prep);
         for(let row=0;row<8;row++){
-          if(row===gap||row===gap+1)continue;
+          if(row>=gap.start&&row<gap.start+gap.rows)continue;
           const y=159+row*47;
           drawCutter(c,{x,y,r:15,kind:key},t);
           c.fillStyle=color+'55';c.fillRect(35,y-1,890,2);
         }
         c.strokeStyle='#6bffdf';c.lineWidth=3;
-        c.strokeRect(x-13,159+gap*47-18,26,83);
+        c.strokeRect(x-13,159+gap.start*47-18,26,gap.rows*47-11);
         c.restore();
       }
     }else if(key==='core'&&!active){
@@ -379,6 +406,9 @@ const roofBossCombat=(()=>{
   }
   function drawGround(c,boss){
     const combat=boss.roofCombat;
+    if(boss.armorExposed&&combat?.state===State.COOLDOWN){
+      strokeRing(c,boss,51+Math.sin(combat.age*16)*4,'#ffe69c',3);
+    }
     if(!combat?.run?.spec.shapes)return;
     if(![State.TELEGRAPH,State.ATTACK].includes(combat.state))return;
     c.save();clipField(c);
