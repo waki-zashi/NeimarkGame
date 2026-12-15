@@ -11,29 +11,36 @@ const roofBossFeatures=(()=>{
   const cable=(a,b,r,kind)=>({...a,b,shape:'cable',r,kind});
   const palette={eye:'#ff6658',web:'#71f4f3',cassette:'#ffcb73',armor:'#b6c6ff',burrow:'#ffab79',pincer:'#f78ce0'};
   const stance={
-    eye:{crouch:9,brace:12,lean:12,kick:15,tilt:.045},
-    web:{crouch:18,brace:20,lean:5,kick:9,tilt:.034},
-    cassette:{crouch:-10,brace:8,lean:6,kick:13,tilt:.04},
-    armor:{crouch:-16,brace:16,lean:3,kick:17,tilt:.025},
-    burrow:{crouch:27,brace:15,lean:5,kick:19,tilt:.05},
-    pincer:{crouch:17,brace:23,lean:17,kick:15,tilt:.065}
+    eye:{crouch:9,lean:12,kick:15,tilt:.045},
+    web:{crouch:18,lean:5,kick:9,tilt:.034},
+    cassette:{crouch:-10,lean:6,kick:13,tilt:.04},
+    armor:{crouch:-16,lean:3,kick:17,tilt:.025},
+    burrow:{crouch:27,lean:5,kick:19,tilt:.05},
+    pincer:{crouch:17,lean:17,kick:15,tilt:.065}
   };
   const eyeEnd=2.8, armorTurn=1.22;
   const webTimes=[.45,1.08,1.71,2.28], cassetteTimes=[.64,1.09,1.53,1.96];
   const burrowTimes=[.84,1.51,2.19], pincerTimes=[.28,1.22];
 
+  const eyeRelease=.07,eyeDock=.09;
+  function eyeDetached(t){return t>eyeRelease&&t<eyeEnd-eyeDock;}
   function eyePoint(run,t){
-    const anchor={x:run.origin.x,y:run.origin.y-41};
-    const fly=cap(t/.37,0,1),returning=cap((t-2.33)/.47,0,1);
+    const mount=run.eyeMount;
+    const fly=eased(cap((t-eyeRelease)/(.37-eyeRelease),0,1));
+    const returning=eased(cap((t-2.33)/(eyeEnd-eyeDock-2.33),0,1));
     const wave=cap((t-.37)/1.96,0,1);
-    const aim=center(run.target.x+run.side*Math.sin(wave*Math.PI*2)*161,run.target.y+Math.sin(wave*Math.PI*3)*112);
-    return mix(mix(anchor,aim,eased(fly)),anchor,eased(returning));
+    const target=center(run.target.x+run.side*Math.sin(wave*Math.PI*2)*161,run.target.y+Math.sin(wave*Math.PI*3)*112);
+    return mix(mix(run.eyeLaunch??mount,target,fly),mount,returning);
+  }
+  function eyeSize(run,t){
+    const lift=eased(cap((t-eyeRelease)/.35,0,1));
+    const dock=eased(cap((eyeEnd-eyeDock-t)/.32,0,1));
+    return run.eyeScale*(1+.12*lift*dock);
   }
   function eyeShapes(run,t){
     if(t<.32||t>2.47)return [];
     const end=eyePoint(run,t);
-    const start={x:run.origin.x,y:run.origin.y-41};
-    return [cable(start,end,7,'eye'),dot(end,24,'eye')];
+    return [cable(run.eyeMount,end,7,'eye'),{...dot(end,22*eyeSize(run,t),'eye'),ry:17*eyeSize(run,t)}];
   }
   function webShapes(run,t){
     return webTimes.flatMap((start,i)=>{
@@ -116,11 +123,15 @@ const roofBossFeatures=(()=>{
     pixel(c,-11,-4,3,3,'#ecad85');pixel(c,8,-4,3,3,'#ecad85');
     c.restore();
   }
-  function claw(c,tip,back,color){
-    c.save();c.translate(tip.x,tip.y);c.rotate(Math.atan2(back.y-tip.y,back.x-tip.x));
-    polygon(c,[[0,-9],[11,-14],[22,-12],[44,-8],[44,8],[22,12],[11,14],[0,9],[7,4],[20,1],[20,-1],[7,-4]],'#332037');
-    polygon(c,[[1,-9],[12,-12],[22,-9],[35,-6],[35,6],[22,9],[12,12],[1,9],[9,4],[21,1],[21,-1],[9,-4]],color);
-    pixel(c,24,-3,13,6,'#ffe6c4');c.restore();
+  function claw(c,tip,back,color,frame){
+    const fromRight=back.x<tip.x;
+    const mount=mix(tip,back,.94);
+    c.save();
+    c.translate(Math.round(mount.x),Math.round(mount.y));
+    c.rotate(Math.atan2(tip.y-back.y,tip.x-back.x)-Math.PI/2);
+    roofBossAnimation.claw(c,fromRight?5:4,frame,56);
+    pixel(c,-2,1,4,2,color);
+    c.restore();
   }
   function crack(c,p,color,fraction){
     circle(c,p,60,color+'95');
@@ -133,11 +144,31 @@ const roofBossFeatures=(()=>{
   function draw(c,run,t,warning){
     const key=run.key,color=palette[key],p=warning?cap(t/run.spec.prep,0,1):1;
     if(key==='eye'){
-      const anchor={x:run.origin.x,y:run.origin.y-41};
-      const tip=warning?eyePoint(run,.37):eyePoint(run,t);
-      if(warning){c.setLineDash([6,7]);line(c,anchor,tip,color+'aa');c.setLineDash([]);circle(c,tip,19+19*(1-p),color);}
-      else if(t<.32||t>2.47)line(c,anchor,tip,color+'99',3);
-      if(!warning||p>.4){circle(c,tip,warning?8:17,color,4);pixel(c,tip.x-4,tip.y-3,8,6,'#fff0c4');}
+      const mount=run.eyeMount,tip=eyePoint(run,warning?.37:t);
+      if(warning){
+        c.setLineDash([6,8]);
+        line(c,mount,tip,color+'aa',2);
+        c.setLineDash([]);
+        const width=26+12*(1-p),height=18+9*(1-p);
+        for(const x of [-1,1])for(const y of [-1,1]){
+          const xx=Math.round(tip.x+x*width),yy=Math.round(tip.y+y*height);
+          pixel(c,xx+(x>0?-7:0),yy,8,2,color);
+          pixel(c,xx,yy+(y>0?-7:0),2,8,color);
+        }
+      }else if(eyeDetached(t)){
+        const active=t>=.32&&t<=2.47;
+        line(c,mount,tip,'#231727',active?14:7);
+        line(c,mount,tip,active?'#a14b4b':'#733845',active?10:4);
+        line(c,mount,tip,active?'#f48b64':'#af6f70',2);
+        const length=Math.hypot(tip.x-mount.x,tip.y-mount.y), joints=Math.floor(length/13);
+        const a=Math.atan2(tip.y-mount.y,tip.x-mount.x);
+        for(let i=1;i<joints;i++){
+          const joint=mix(mount,tip,i/joints);
+          const normal=a+Math.PI/2,ring=active?4:2;
+          line(c,polar(joint,normal,ring),polar(joint,normal,-ring),'#422636',2);
+          if(active&&(i+Math.floor(t*13))%4===0)pixel(c,joint.x-2,joint.y-1,4,2,'#ffd4a2');
+        }
+      }
     }else if(key==='web'){
       for(const [i,point] of run.nodes.entries()){
         const deploy=warning?eased(cap(p*1.7-i*.2,0,1)):1;
@@ -168,8 +199,12 @@ const roofBossFeatures=(()=>{
     }else if(key==='armor'){
       for(let i=0;i<run.reach.length;i++){
         const point=platePoint(run,i,warning?0:t);
-        if(warning){const end=platePoint(run,i,.83);c.setLineDash([3,8]);line(c,point,end,color+'90');c.setLineDash([]);}
-        plate(c,point,i*tau/6+(warning?p*.45:t*3.1),color);
+        if(warning){
+          const end=platePoint(run,i,.83);
+          c.setLineDash([3,8]);line(c,point,end,color+'90');c.setLineDash([]);
+        }else if(t>.03&&t<2.33){
+          drawBossArmorPart(c,point,i*tau/6+t*3.1,i%2===1);
+        }
       }
     }else if(key==='burrow'){
       for(const [i,beat] of burrowTimes.entries()){
@@ -181,7 +216,7 @@ const roofBossFeatures=(()=>{
           const lift=Math.sin(age/.31*Math.PI)*34;
           for(const sign of [-1,1]){
             const tip={x:point.x+sign*18,y:point.y-lift},base={x:point.x+sign*28,y:point.y+12};
-            claw(c,tip,base,color);
+            claw(c,tip,base,color,age<.13?1:2);
           }
         }
       }
@@ -195,7 +230,12 @@ const roofBossFeatures=(()=>{
           if(warning||age<.08){c.setLineDash([7,6]);line(c,tip,run.jaws[i],color+'b0');c.setLineDash([]);}
           const mount={x:run.origin.x+sign*56,y:run.origin.y-24};
           const deploy=warning?eased(cap((p-(sign>0?.14:0))/.72,0,1)):1;
-          claw(c,mix(mount,tip,deploy),mix({x:mount.x+sign*41,y:mount.y},back,deploy),color);
+          if(deploy>.3){
+            const jaw=mix(mount,tip,deploy);
+            const base=mix({x:mount.x+sign*41,y:mount.y},back,deploy);
+            if(warning&&deploy<.98)line(c,mount,base,color+'83',2);
+            claw(c,jaw,base,color,warning||age<.15?0:age<.42?1:age<.63?2:3);
+          }
         }
       }
     }
@@ -219,5 +259,5 @@ const roofBossFeatures=(()=>{
     pixel(c,cx+9,y-5,4,4,'#ff7461');
     c.restore();
   }
-  return {patterns,palette,stance,draw,mode,drawKitchen};
+  return {patterns,palette,stance,draw,mode,drawKitchen,eyeDetached,eyePoint,eyeSize};
 })();

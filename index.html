@@ -16,6 +16,7 @@
       <span id="pad-status" role="status">Геймпад? Нажмите любую кнопку</span>
       <button id="pad-setup" type="button" hidden>Настроить геймпад</button>
       <button id="audio-toggle" type="button" aria-label="Отключить звук" aria-pressed="false">Звук вкл.</button>
+      <button id="arena-pause" type="button" aria-controls="pause-overlay" aria-expanded="false" hidden>Пауза</button>
       <button id="full" type="button">⛶ &nbsp;На весь экран</button>
     </div>
   </header>
@@ -48,11 +49,15 @@
         <b>Маг</b><small>Боевые формулы и барьер</small>
       </button>
     </div>
+    <div class="difficulty-options" role="group" aria-label="Сложность">
+      <button type="button" data-difficulty="easy" aria-pressed="true">Лёгкий</button>
+      <button type="button" data-difficulty="hard" aria-pressed="false">Сложный</button>
+    </div>
     <div class="menu-actions">
       <button id="start" class="main-button">Начать миссию <span data-pad-action="ok">Enter</span></button>
       <button id="preview-roof" type="button">Проверить крышу</button>
     </div>
-    <footer id="menu-hint">← → — выбор героя · Enter — начать</footer>
+    <footer id="menu-hint">← → — выбор · ↑ ↓ — навигация · Enter — подтвердить</footer>
   </section>
   <section id="story" class="scene narrative" hidden aria-labelledby="story-title">
     <canvas class="scene-fx" width="640" height="360" aria-hidden="true"></canvas>
@@ -73,15 +78,17 @@
           <h2 id="pause-title">Пауза</h2>
           <button id="resume" class="main-button" type="button">Продолжить <kbd id="resume-key">Esc</kbd></button>
           <button id="pause-menu" type="button">К выбору героя</button>
+          <details class="pause-controls">
+            <summary id="pause-controls">Управление</summary>
+            <dl>
+              <dt><kbd data-control="move">WASD / стрелки</kbd></dt><dd>Движение</dd>
+              <dt><kbd data-control="attack">Z / пробел</kbd></dt><dd id="attack-hint">Атака</dd>
+              <dt><kbd data-control="skill">X / Shift</kbd></dt><dd id="ability-hint">Способность</dd>
+            </dl>
+          </details>
         </div>
       </div>
     </div>
-    <footer id="arena-hint">
-      <span><kbd data-control="move">WASD / стрелки</kbd> Движение</span>
-      <span><kbd data-control="attack">Z / пробел</kbd> Атака</span>
-      <span><kbd data-control="skill">X / Shift</kbd> <b id="ability-hint">Способность</b></span>
-      <span><kbd data-control="pause">Esc</kbd> Пауза</span>
-    </footer>
   </section>
   <section id="result" class="scene narrative" hidden aria-labelledby="ending">
     <canvas class="scene-fx" width="640" height="360" aria-hidden="true"></canvas>
@@ -101,11 +108,19 @@
 <script src="audio.js"></script>
 <script src="common-room.js"></script>
 <script src="world.js"></script>
+<script src="boss-animation.js"></script>
 <script src="presentation.js"></script>
 <script src="controller.js"></script>
 <script src="boss-features.js"></script>
 <script src="boss-patterns.js"></script>
 <script src="pixel-ui.js"></script>
+<script src="infected-bugs.js"></script>
+<script src="floor-burst.js"></script>
+<script src="floor-waves.js"></script>
+<script src="entrance.js"></script>
+<script src="first-floor.js"></script>
+<script src="elevator-wait.js"></script>
+<script src="elevator-art.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

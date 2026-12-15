@@ -72,6 +72,7 @@ function enterWorld(floorMap, color){
     const box=solidWidth?[x-solidWidth/2,y-solidHeight/2,solidWidth,solidHeight]:null;
     return {kind,x,y,variant,width:width*1.25,height:height*1.25,box,hp,max:hp,broken:0};
   });
+  for(const box of roomMap.sceneryBoxes??[])roomProps.push({scenery:true,box});
   traps=(roomTrapsEnabled?roomMap.hazards:[]).map(([kind,x,y,offset])=>({kind,x,y,offset,cycle:-1,hit:new Set()}));
   particles=[];
   flashes=[];
@@ -138,33 +139,34 @@ function sheetFrame(name,index,x,y,w,h=w,target=ctx){
   return true;
 }
 const enemyOutlineColors={
-  bite:'#481e28', runner:'#29381b', ram:'#49301f', spit:'#303424', boss:'#4a2026'
+  bite:'#481e28', runner:'#29381b', ram:'#49301f', spit:'#35223b', boss:'#4a2026'
 };
 const outlinedFrames=new WeakMap();
 
-function drawOutlinedFrame(target,sheet,sx,sy,cell,x,y,size,color){
+function drawOutlinedFrame(target,sheet,sx,sy,cell,x,y,size,color,sourceHeight=cell,height=size){
   let frames=outlinedFrames.get(sheet);
   if(!frames)outlinedFrames.set(sheet,frames=new Map());
   const pixels=Math.round(size);
-  const key=sx+','+sy+','+pixels;
+  const rows=Math.round(height);
+  const key=[sx,sy,pixels,rows,color].join(',');
   let frame=frames.get(key);
   if(!frame){
     frame=document.createElement('canvas');
-    frame.width=frame.height=pixels+2;
+    frame.width=pixels+2;
+    frame.height=rows+2;
     const brush=frame.getContext('2d');
     brush.imageSmoothingEnabled=false;
     for(const [dx,dy] of [[0,1],[1,0],[1,2],[2,1]]){
-      brush.drawImage(sheet,sx,sy,cell,cell,dx,dy,pixels,pixels);
+      brush.drawImage(sheet,sx,sy,cell,sourceHeight,dx,dy,pixels,rows);
     }
     brush.globalCompositeOperation='source-in';
     brush.fillStyle=color;
     brush.fillRect(0,0,frame.width,frame.height);
     brush.globalCompositeOperation='source-over';
-    brush.drawImage(sheet,sx,sy,cell,cell,1,1,pixels,pixels);
+    brush.drawImage(sheet,sx,sy,cell,sourceHeight,1,1,pixels,rows);
     frames.set(key,frame);
   }
-  const padding=size/pixels;
-  target.drawImage(frame,x-padding,y-padding,size+2*padding,size+2*padding);
+  target.drawImage(frame,Math.round(x)-1,Math.round(y)-1);
 }
 
 function bossBodySize(boss){return boss.size*1.09;}
@@ -174,60 +176,34 @@ function bossSpriteOrigin(x,y,size){
   return {x:Math.round(x)-bossAtlas.center*scale,y:Math.round(y+12)-bossAtlas.ground*scale,scale};
 }
 
-let roofBossRig;
-function buildRoofBossRig(){
-  const sheet=worldArt['boss-idle'];
-  if(!sheet?.naturalWidth)return null;
-  const cell=bossAtlas.cell;
-  const cuts=[
-    {x:155,y:314,points:[[112,240],[146,221],[177,231],[193,251],[207,277],[203,308],[191,340],[131,339],[112,298]]},
-    {x:315,y:314,points:[[286,252],[308,224],[334,223],[354,245],[355,297],[328,337],[282,340],[280,304]]}
-  ];
-  function layer(){
-    const canvas=document.createElement('canvas');
-    canvas.width=canvas.height=cell;
-    return canvas;
-  }
-  function trace(context,points){
-    context.beginPath();context.moveTo(...points[0]);
-    for(const point of points.slice(1))context.lineTo(...point);
-    context.closePath();
-  }
-  const body=layer(), bodyContext=body.getContext('2d');
-  bodyContext.drawImage(sheet,0,0,cell,cell,0,0,cell,cell);
-  bodyContext.globalCompositeOperation='destination-out';
-  const legs=cuts.map(({points,x,y})=>{
-    const sprite=layer(), context=sprite.getContext('2d');
-    trace(context,points);context.clip();
-    context.drawImage(sheet,0,0,cell,cell,0,0,cell,cell);
-    trace(bodyContext,points);bodyContext.fill();
-    return {sprite,x,y};
-  });
-  return {body,legs};
+const bossEyeAnchor={x:248,y:262};
+const bossClawPivots=[[148,241],[331,241],[166,253],[321,253],[193,270],[301,270]];
+loadWorldImage('boss-mechanical-parts');
+
+function bossPart(target,sx,sy,w,h,x,y,dw=w,dh=h){
+  const atlas=worldArt['boss-mechanical-parts'];
+  if(atlas?.naturalWidth)target.drawImage(atlas,sx,sy,w,h,x,y,dw,dh);
 }
-function drawRoofBossRig(target,boss,size,motion){
-  roofBossRig??=buildRoofBossRig();
-  if(!roofBossRig){drawClip('boss','idle',0,boss.x,boss.y,size,1,target);return;}
-  const {x,y,scale}=bossSpriteOrigin(boss.x,boss.y,size);
-  target.save();target.translate(x,y);target.scale(scale,scale);
-  for(const [i,leg] of roofBossRig.legs.entries()){
-    const sign=i===0?-1:1;
-    target.save();
-    target.translate(leg.x+sign*motion.brace,leg.y-motion.step[i]);
-    target.rotate(sign*motion.legTilt);
-    target.drawImage(leg.sprite,-leg.x,-leg.y);
-    target.restore();
-  }
+function drawRoofBossRig(target,boss,size,pose){
+  if(!roofBossAnimation.body(target,boss,size,pose))
+    drawClip('boss','idle',0,boss.x,boss.y,size,1,target);
+}
+
+function drawBossEyePart(target,point,scale,tilt,lit){
   target.save();
-  target.translate(bossAtlas.center+motion.lean,bossAtlas.ground+motion.crouch);
-  target.rotate(motion.tilt);
-  if(motion.exposed){
-    target.beginPath();target.rect(-256,-336,512,512);
-    target.moveTo(-73,-108);target.lineTo(-54,-168);target.lineTo(57,-177);
-    target.lineTo(76,-110);target.closePath();target.clip('evenodd');
-  }
-  target.drawImage(roofBossRig.body,-bossAtlas.center,-bossAtlas.ground);
+  target.translate(Math.round(point.x),Math.round(point.y));
+  target.rotate(tilt);
+  target.scale(scale,scale);
+  bossPart(target,lit?144:72,0,72,56,-36,-28);
   target.restore();
+}
+
+function drawBossArmorPart(target,point,angle,mirror){
+  target.save();
+  target.translate(Math.round(point.x),Math.round(point.y));
+  target.rotate(angle);
+  target.scale(mirror?-1:1,1);
+  bossPart(target,392,0,52,79,-15,-21,30,44);
   target.restore();
 }
 
@@ -242,7 +218,8 @@ function drawClip(kind,clip,age,x,y,size,face,target=ctx){
   const index=Math.max(0,Math.floor(fraction*(atlasCount||columns)));
   const sx=(index%columns)*cell, sy=Math.floor(index/columns)*cell;
   const scale=kind==='sword'?1.5*actorFrameScale(clip,index):2.08;
-  const frameSize=kind==='boss'?bossSpriteScale(size)*bossAtlas.cell:size*scale;
+  const frameSize=kind==='boss'?bossSpriteScale(size)*bossAtlas.cell:
+    enemyOutlineColors[kind]?2*Math.round(size*scale/2):size*scale;
   const ground=atlasCount?bossAtlas.ground/cell:({sword:99/128,boss:bossAtlas.legacyRingGround/256,mage:143/192}[kind]??133/192);
   const left=atlasCount?-frameSize/2:Math.round(-frameSize/2);
   const top=atlasCount?-frameSize*ground:Math.round(-frameSize*ground);

@@ -83,7 +83,7 @@ const combatHud=(()=>{
       }
     }
   }
-  function draw(c,width,{player,hero,floor,location,rooftop,boss,attackStatus,rescue,clock,reduced}){
+  function draw(c,width,{player,hero,floor,location,rooftop,prologue,boss,attackStatus,rescue,clock,reduced,hard}){
     if(previousHp===undefined){previousHp=player.hp;hpBefore=player.hp;}
     if(player.hp!==previousHp){hpBefore=previousHp;previousHp=player.hp;changedAt=clock;}
     block(c,0,0,width,58,'#10182b');
@@ -92,16 +92,22 @@ const combatHud=(()=>{
     block(c,0,56,width,2,'#0a111f');
     block(c,width-255,9,2,38,'#30435f');
     block(c,width-254,10,1,37,'#18273f');
-    pixelText(c,rooftop?'Крыша':'Уровень '+(floor+1),22,25,16,'#ffe6b7');
+    pixelText(c,rooftop?'Крыша':prologue?'Пролог':'Уровень '+(floor+1),22,25,16,'#ffe6b7');
     pixelText(c,rooftop?'Неймарк':location,22,44,12,'#a8c6dc','left',326);
     if(boss){
       pixelText(c,'Босс-Сервер',488,17,12,'#ffe6b7','center',250);
       gauge(c,360,22,256,boss.hp/boss.max,'#f46b83');
-      pixelText(c,boss.hp+' / '+boss.max,629,30,8,'#ecbac7');
+      pixelText(c,(boss.hp+' / '+boss.max).replace('.',','),629,30,8,'#ecbac7');
     }
     if(attackStatus||rescue){
       const [text,color]=rescue?[rescue,'#adebd5']:attackStatus;
       pixelText(c,text,488,rescue?33:47,12,color,'center',320);
+    }
+    pixelText(c,hard?'Сложный':'Лёгкий',width-265,19,8,hard?'#f5acaa':'#a9d6c6','right');
+    if(hero==='mage'&&player.charging){
+      const full=player.charge>=1,color=full?'#ffe5a0':'#72def4';
+      pixelText(c,full?'Заряжено':'Заряд',298,20,8,color,'center');
+      gauge(c,267,26,62,player.charge,color);
     }
     const heartsX=width-232, age=clock-changedAt;
     for(let i=0;i<8;i++){

@@ -118,6 +118,7 @@ const roofBossCombat=(()=>{
       const t=limit(((p.x-shape.x)*dx+(p.y-shape.y)*dy)/(dx*dx+dy*dy||1),0,1);
       return Math.hypot(p.x-shape.x-t*dx,p.y-shape.y-t*dy)<=shape.r;
     }
+    if(shape.ry)return Math.hypot((p.x-shape.x)/shape.r,(p.y-shape.y)/shape.ry)<=1;
     const distance=Math.hypot(p.x-shape.x,p.y-shape.y);
     return shape.shape==='ring'?Math.abs(distance-shape.r)<=shape.thickness/2:distance<=shape.r;
   }
@@ -137,14 +138,16 @@ const roofBossCombat=(()=>{
         api.walk(boss,dt);
         return;
       }
-      const cycle=combat.next++,key=order[cycle%order.length],spec=patterns[key];
+      const cycle=combat.next++,key=order[cycle%order.length],base=patterns[key];
+      const spec={...base,prep:base.prep*difficulty.warning,rest:base.rest*difficulty.bossRecovery};
       const origin={x:boss.x,y:boss.y},target={x:api.player.x,y:api.player.y};
-      const timing=boss.hp<=boss.max/2?.88:1;
+      const timing=difficulty===difficultyModes.hard&&boss.hp<=boss.max/2?.88:1;
       combat.run={key,spec,origin,target,timing,...spec.setup({origin,target,cycle})};
       boss.move=key;
       boss.phase='warn';boss.time=spec.prep*timing;
       api.cue('robot-warn',.38);
       change(combat,State.TELEGRAPH);
+      if(key==='eye')placeEyeMount(boss);
       return;
     }
     const run=combat.run,{spec}=run,t=combat.age/run.timing,previous=before/run.timing;
@@ -156,10 +159,12 @@ const roofBossCombat=(()=>{
         boss.x=run.origin.x+(api.breach.x-run.origin.x)*ease;
         boss.y=run.origin.y+(api.breach.y-run.origin.y)*ease;
       }
+      if(run.key==='eye')placeEyeMount(boss);
       if(t<spec.prep)return;
       change(combat,State.ATTACK);
       boss.phase=run.key==='vortex'?'vortex':'pattern';
       if(run.key==='burrow')boss.submerged=true;
+      if(run.key==='eye')placeEyeMount(boss);
       if(run.key==='vortex')api.launchClaws(boss);
       api.cue(spec.cue,.57);
       api.impact(impact[run.key]);
@@ -180,6 +185,7 @@ const roofBossCombat=(()=>{
           boss.x=exit.x;boss.y=exit.y;
         }
         boss.submerged=mode.submerged;boss.armorExposed=mode.exposed;
+        if(run.key==='eye')placeEyeMount(boss);
         combat.hazards=spec.shapes(run,t);
         if(spec.beats.some(beat=>beat>0&&previous<beat&&beat<=t)){
           api.cue(spec.cue,.43);
@@ -219,11 +225,20 @@ const roofBossCombat=(()=>{
     c.fillStyle='#fff3cc';c.fillRect(Math.round(x-3),Math.round(y-3),6,6);
   }
   function drawShape(c,s,t){
+    // The eye and plates are visible mechanical sprites with their own silhouettes.
+    if(s.kind==='eye'||s.kind==='armor')return;
     const color=s.kind==='spiral'&&s.stream===1?'#83a8ff':palette[s.kind];
     if(s.shape==='cable'){
       c.save();c.lineCap='round';c.beginPath();c.moveTo(s.x,s.y);c.lineTo(s.b.x,s.b.y);
-      c.strokeStyle=color+'af';c.lineWidth=s.r*2;c.stroke();
-      c.strokeStyle='#fff0d6';c.lineWidth=2;c.stroke();c.restore();
+      if(s.kind==='pincer'){
+        c.strokeStyle=color+'39';c.lineWidth=s.r*2;c.stroke();
+        c.strokeStyle=color+'9a';c.lineWidth=7;c.stroke();
+        c.strokeStyle='#ffe2f2';c.lineWidth=2;c.stroke();
+      }else{
+        c.strokeStyle=color+'af';c.lineWidth=s.r*2;c.stroke();
+        c.strokeStyle='#fff0d6';c.lineWidth=2;c.stroke();
+      }
+      c.restore();
     }else if(s.shape==='ring'){
       strokeRing(c,s,s.r,color,s.thickness);
       strokeRing(c,s,s.r,'#fff0d6',3);
@@ -350,7 +365,8 @@ const roofBossCombat=(()=>{
     if(![State.TELEGRAPH,State.ATTACK].includes(combat.state))return;
     c.save();clipField(c);
     const size=bossBodySize(boss);
-    const emitter=rigPoint(boss,size,motion(boss),248,263);
+    const pose=motion(boss),optic=roofBossAnimation.optic(combat.run.key,pose?.frame);
+    const emitter=rigPoint(boss,size,pose,optic.x,optic.y);
     const feature=Boolean(roofBossFeatures.patterns[combat.run.key]);
     if(!feature)warning(c,combat,emitter);
     if(combat.state===State.ATTACK){
@@ -360,11 +376,11 @@ const roofBossCombat=(()=>{
     c.restore();
   }
   const stance={
-    scan:{crouch:16,brace:9,lean:18,kick:7,tilt:.055},
-    spiral:{crouch:-8,brace:14,lean:7,kick:12,tilt:.038},
-    ping:{crouch:8,brace:5,lean:16,kick:17,tilt:.075},
-    blocks:{crouch:20,brace:13,lean:8,kick:11,tilt:.05},
-    core:{crouch:-13,brace:18,lean:4,kick:22,tilt:.035},
+    scan:{crouch:16,lean:18,kick:7,tilt:.055},
+    spiral:{crouch:-8,lean:7,kick:12,tilt:.038},
+    ping:{crouch:8,lean:16,kick:17,tilt:.075},
+    blocks:{crouch:20,lean:8,kick:11,tilt:.05},
+    core:{crouch:-13,lean:4,kick:22,tilt:.035},
     ...roofBossFeatures.stance
   };
   function motion(boss){
@@ -390,14 +406,13 @@ const roofBossCombat=(()=>{
     }
     const side=limit((focus.x-boss.x)/210,-1,1);
     const tremor=reduced.matches?0:Math.sin(t*(prep?38:27))*amount*(prep?2.5:1.6);
+    const eyeDetached=run.key==='eye'&&active&&roofBossFeatures.eyeDetached(t);
+    const frame=roofBossAnimation.frame(run.key,state,t,progress,recovery,recoil,eyeDetached,side);
     return {
-      t,amount,progress,recovery,recoil,focus,exposed:boss.armorExposed,
-      lean:profile.lean*side*amount-profile.kick*side*recoil*.53+tremor,
-      crouch:profile.crouch*amount+profile.kick*recoil+tremor,
-      brace:profile.brace*amount+recoil*4,
-      tilt:profile.tilt*side*amount+recoil*.023,
-      legTilt:.04*amount-recoil*.07,
-      step:[Math.max(0,side)*8*amount+4*recoil,Math.max(0,-side)*8*amount+4*recoil]
+      key:run.key,frame,t,amount,progress,recovery,recoil,focus,eyeDetached,
+      lean:(profile.lean*side*amount-profile.kick*side*recoil*.53+tremor)*.52,
+      crouch:(profile.crouch*amount+profile.kick*recoil+tremor)*.49,
+      tilt:profile.tilt*side*amount*.65+recoil*.015
     };
   }
   function rigPoint(boss,size,pose,x,y){
@@ -405,6 +420,13 @@ const roofBossCombat=(()=>{
     const sin=Math.sin(pose?.tilt??0),cos=Math.cos(pose?.tilt??0);
     return {x:Math.round(boss.x)+((pose?.lean??0)+dx*cos-dy*sin)*scale,
       y:Math.round(boss.y+12)+((pose?.crouch??0)+dx*sin+dy*cos)*scale};
+  }
+  function placeEyeMount(boss){
+    const run=boss.roofCombat.run,size=bossBodySize(boss),pose=motion(boss);
+    const socket=roofBossAnimation.optic('eye',3),projecting=roofBossAnimation.optic('eye',2);
+    run.eyeMount=rigPoint(boss,size,pose,socket.x,socket.y);
+    run.eyeLaunch=rigPoint(boss,size,pose,projecting.x,projecting.y);
+    run.eyeScale=bossSpriteScale(size);
   }
   function spark(c,x,y,color,r=3){
     x=Math.round(x);y=Math.round(y);c.fillStyle=color;
@@ -416,13 +438,17 @@ const roofBossCombat=(()=>{
     const {state,run}=boss.roofCombat,{key}=run;
     const {t,amount,recovery,recoil,focus}=pose;
     const anchor=(x,y)=>rigPoint(boss,size,pose,x,y);
-    const eye=anchor(248,263),color=palette[key],a=angle(eye,focus);
+    const optic=roofBossAnimation.optic(key,pose.frame);
+    const eye=anchor(optic.x,optic.y),color=palette[key];
     const charging=state===State.TELEGRAPH, cooling=state===State.COOLDOWN;
     c.save();
-    if(key==='eye'&&state===State.ATTACK&&t>.13&&t<2.63){
-      c.fillStyle='#160f20';circle(c,eye.x,eye.y,10);c.fill();
-      strokeRing(c,eye,9,color+'aa',2);
-      c.restore();return;
+    if(pose.eyeDetached){
+      const tip=roofBossFeatures.eyePoint(run,t);
+      const lift=limit(Math.hypot(tip.x-eye.x,tip.y-eye.y)/100,0,1);
+      const tilt=pose.tilt*(1-lift)+(Math.cos(angle(eye,tip))*.17+Math.sin(t*9)*.055)*lift;
+      drawBossEyePart(c,tip,roofBossFeatures.eyeSize(run,t),tilt,t>=.32&&t<=2.47);
+      c.restore();
+      return;
     }
     if(cooling){
       for(let i=0;i<7;i++){
@@ -433,42 +459,6 @@ const roofBossCombat=(()=>{
         c.fillRect(Math.round(vent.x+Math.sin(t*9+i)*8+i-3),Math.round(vent.y-rise-i*4),3+i%3,3+i%2);
       }
       c.globalAlpha=1;
-    }
-    if(key==='spiral'||key==='blocks'){
-      for(const sign of [-1,1]){
-        const port=anchor(248+sign*(62+amount*11),key==='blocks'?194:234);
-        const base=anchor(248+sign*56,233);
-        c.strokeStyle='#191626';c.lineWidth=7;
-        c.beginPath();c.moveTo(base.x,base.y);c.lineTo(port.x,port.y);c.stroke();
-        c.strokeStyle=color+'ad';c.lineWidth=2;c.stroke();
-        const r=5+amount*5+recoil*3;
-        strokeRing(c,port,r,color,2);
-        for(let i=0;i<3;i++){
-          const bit=polar(port,sign*t*7+i*tau/3,r);
-          spark(c,bit.x,bit.y,color,2);
-        }
-        if(key==='blocks'&&!cooling){
-          c.fillStyle=color+'ad';
-          c.fillRect(Math.round(port.x)-1,Math.round(port.y-17-amount*10),3,9+amount*8);
-        }
-      }
-    }
-    if(key==='core'||pose.exposed){
-      if(pose.exposed){
-        const kernel=anchor(248,213);
-        c.fillStyle='#6b2539';circle(c,kernel.x,kernel.y,18);c.fill();
-        strokeRing(c,kernel,13,'#ffb48e',4);
-        spark(c,kernel.x,kernel.y,'#ff826e',5);
-      }
-      for(const sign of [-1,1]){
-        const shutter=anchor(248+sign*(13+amount*19),259-amount*6);
-        c.save();c.translate(Math.round(shutter.x),Math.round(shutter.y));c.rotate(sign*amount*.32);
-        c.fillStyle='#221726';c.fillRect(-6,-14,12,28);
-        c.fillStyle='#695063';c.fillRect(-5,-12,9,24);
-        c.fillStyle='#c38b7e';c.fillRect(sign<0?2:-4,-10,2,20);
-        c.fillStyle='#f7c0a1';c.fillRect(-2,-6,4,3);
-        c.restore();
-      }
     }
     if(recoil>.25&&!cooling&&(key==='spiral'||key==='core')){
       // These short arcs are attached to the eye/ports and fade before the
@@ -484,14 +474,13 @@ const roofBossCombat=(()=>{
       }
       c.globalAlpha=1;
     }
-    const pulse=cooling?.38:charging?.66+.34*Math.sin(t*22)**2:1;
-    const r=(key==='core'?6+amount*7:key==='ping'?5+amount*4:5+amount*2)+recoil*5;
-    c.globalAlpha=pulse;
-    c.fillStyle=color+'54';circle(c,eye.x,eye.y,r+5);c.fill();
-    c.fillStyle=key==='core'||key==='scan'?'#ff7757':color;circle(c,eye.x,eye.y,r);c.fill();
-    const pupil=polar(eye,a,r*.43);
-    spark(c,pupil.x,pupil.y,'#ffeabd',recoil>.55?3:2);
-    c.globalAlpha=1;
+    if(!cooling){
+      const local=rigPoint(boss,size,pose,optic.x+limit((focus.x-eye.x)/100,-1,1)*5,optic.y-3);
+      c.globalAlpha=charging?.34+amount*.48:.54+recoil*.32;
+      c.fillStyle='#fff0c1';
+      c.fillRect(Math.round(local.x)-1,Math.round(local.y)-1,3,2);
+      c.globalAlpha=1;
+    }
     if(!cooling){
       for(let i=0;i<5;i++){
         const sign=i%2===0?-1:1, joint=anchor(248+sign*69,247);

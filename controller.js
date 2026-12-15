@@ -43,8 +43,8 @@ function updatePadHints(){
   };
   document.querySelectorAll('[data-pad-action="ok"]').forEach(el=>{el.textContent=controls.ok;});
   document.querySelector('#menu-hint').textContent=ready
-    ? '← → выбор героя · ↑ ↓ выбор действия · '+controls.ok+' подтвердить'
-    : '← → выбор героя · ↑ ↓ выбор действия · Enter подтвердить';
+    ? '← → выбор · ↑ ↓ навигация · '+controls.ok+' подтвердить'
+    : '← → выбор · ↑ ↓ навигация · Enter подтвердить';
   const arenaControls={move:controls.move,attack:ready?controls.ok:'Z / пробел',
     skill:controls.skill,pause:controls.pause};
   for(const key of document.querySelectorAll('[data-control]'))key.textContent=arenaControls[key.dataset.control];
