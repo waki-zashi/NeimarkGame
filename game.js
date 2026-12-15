@@ -217,6 +217,7 @@ function tickElevator(dt){
    enter();
    elevator=ride;
    elevator.arrived=true;
+   gameAudio.setElevatorRide(false);
    player.x=lift.centerX;player.y=lift.centerY;
    player.face=player.moveFace=-1;
  }
@@ -701,6 +702,7 @@ function update(dt,input){
    player.walk=false;player.dash=0;player.attack=0;
    resetAttackInput();
    elevator={age:0,arrived:false};
+   gameAudio.setElevatorRide(true);
    gameAudio.cue('world/floor-transition.ogg',.48);
  }
 }

@@ -6,15 +6,15 @@ const gameAudio = (() => {
   let musicContext;
   let musicBuffer;
   let musicGain;
+  let musicFilter;
+  let inElevator = false;
   let musicSource;
   let inArena = false;
   let muted = false;
   let paused = false;
   let menuHero;
-  let menuContext;
-  let menuSource;
-  let playingMenuHero;
-  const menuBuffers = new Map();
+  const menuMusic = makeAudio('music/neimark-menu-dark-160bpm.wav', .25);
+  menuMusic.loop = true;
 
   function makeAudio(file, volume) {
     const audio = new Audio('assets/audio/' + file);
@@ -33,84 +33,13 @@ const gameAudio = (() => {
     syncMenuAudio();
   }
 
-  function makeMenuBuffer(hero) {
-    const rate = menuContext.sampleRate;
-    // Every carrier and modulation completes a whole number of cycles in two seconds.
-    const buffer = menuContext.createBuffer(1, rate * 2, rate);
-    const samples = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) {
-      const phase = 2 * Math.PI * i / rate;
-      if (hero === 'sword') {
-        const carrier = 110 * phase + .55 * Math.sin(2 * phase);
-        let saw = 0;
-        for (let harmonic = 1; harmonic <= 8; harmonic++) {
-          saw -= Math.sin(harmonic * carrier) / harmonic;
-        }
-        samples[i] = .081 * (.27 * saw + .11 * Math.sin(440 * phase + .5 * Math.sin(phase)))
-          * (.83 + .17 * Math.cos(3 * phase));
-      } else {
-        const tone = .29 * Math.sin(220 * phase + .55 * Math.sin(phase / 2))
-          + .16 * Math.sin(330 * phase - .45 * Math.sin(phase))
-          + .12 * Math.sin(660 * phase) * (.5 + .5 * Math.cos(phase));
-        samples[i] = .081 * tone * (.76 + .24 * Math.cos(phase / 2));
-      }
-    }
-    return buffer;
-  }
-
-  let menuMusicSource;
-  let menuMusicBuffer;
-  let menuMusicLoad;
-  const menuMusicWav = '';
-
-  function syncMenuMusic() {
-    if (muted || !menuHero) {
-      menuMusicSource?.stop();
-      menuMusicSource = null;
-      return;
-    }
-    menuContext ??= new AudioContext();
-    if (menuMusicSource) return;
-    if (!menuMusicBuffer) {
-      if (!menuMusicLoad) {
-        const bytes = Uint8Array.from(atob(menuMusicWav), char => char.charCodeAt(0));
-        menuMusicLoad = menuContext.decodeAudioData(bytes.buffer).then(buffer => {
-          menuMusicBuffer = buffer;
-          syncMenuMusic();
-        }).catch(error => {
-          console.error('Menu music could not be decoded', error);
-        });
-      }
-      return;
-    }
-    const gain = menuContext.createGain();
-    gain.gain.value = .095;
-    gain.connect(menuContext.destination);
-    menuMusicSource = menuContext.createBufferSource();
-    menuMusicSource.buffer = menuMusicBuffer;
-    menuMusicSource.loop = true;
-    menuMusicSource.connect(gain);
-    menuMusicSource.onended = () => gain.disconnect();
-    menuMusicSource.start();
-  }
-
   function syncMenuAudio() {
-    syncMenuMusic();
-    const next = muted ? null : menuHero;
-    if (next !== playingMenuHero) {
-      menuSource?.stop();
-      menuSource = null;
-      playingMenuHero = next;
-      if (!next) return;
-      menuContext ??= new AudioContext();
-      if (!menuBuffers.has(next)) menuBuffers.set(next, makeMenuBuffer(next));
-      menuSource = menuContext.createBufferSource();
-      menuSource.buffer = menuBuffers.get(next);
-      menuSource.loop = true;
-      menuSource.connect(menuContext.destination);
-      menuSource.start();
+    if (muted || !menuHero) {
+      menuMusic.pause();
+      if (!menuHero) menuMusic.currentTime = 0;
+      return;
     }
-    if (next) menuContext.resume().catch(() => {});
+    if (menuMusic.paused) play(menuMusic);
   }
 
   function cue(file, volume = .36, interval = 55, group = file) {
@@ -170,14 +99,19 @@ const gameAudio = (() => {
       musicContext = new AudioContext();
       musicBuffer = makeMusicBuffer(musicContext);
       musicGain = musicContext.createGain();
-      musicGain.gain.value = .24;
+      musicGain.gain.value = inElevator ? .14 : .24;
+      musicFilter = musicContext.createBiquadFilter();
+      musicFilter.type = 'highshelf';
+      musicFilter.frequency.value = 780;
+      musicFilter.gain.value = inElevator ? -24 : 0;
+      musicFilter.connect(musicGain);
       musicGain.connect(musicContext.destination);
     }
     if (!musicSource) {
       musicSource = musicContext.createBufferSource();
       musicSource.buffer = musicBuffer;
       musicSource.loop = true;
-      musicSource.connect(musicGain);
+      musicSource.connect(musicFilter);
       musicSource.start();
     }
     musicContext.resume().catch(() => {});
@@ -195,7 +129,23 @@ const gameAudio = (() => {
     if (audible) cue(paused ? 'ui/pause.ogg' : 'ui/resume.ogg', .25);
   }
 
+  function setElevatorRide(value) {
+    inElevator = value;
+    if (!musicFilter) return;
+    const time = musicContext.currentTime;
+    musicFilter.gain.setTargetAtTime(value ? -24 : 0, time, .09);
+    musicGain.gain.setTargetAtTime(value ? .14 : .24, time, .09);
+  }
+
   function leaveArena() {
+    inElevator = false;
+    if (musicFilter) {
+      const time = musicContext.currentTime;
+      musicFilter.gain.cancelScheduledValues(time);
+      musicFilter.gain.setValueAtTime(0, time);
+      musicGain.gain.cancelScheduledValues(time);
+      musicGain.gain.setValueAtTime(.24, time);
+    }
     inArena = false;
     musicSource?.stop();
     musicSource = null;
@@ -218,5 +168,5 @@ const gameAudio = (() => {
   window.addEventListener('keydown', syncMusic);
   window.addEventListener('click', syncMenuAudio);
   window.addEventListener('keydown', syncMenuAudio);
-  return {cue, setPaused, startArena, leaveArena, setMenuHero};
+  return {cue, setPaused, startArena, leaveArena, setMenuHero, setElevatorRide};
 })();

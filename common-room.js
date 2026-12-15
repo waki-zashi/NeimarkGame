@@ -99,7 +99,18 @@ function drawCommonFloor(c){
       const px=Math.round(x+width*left),py=Math.round(y+height*top);
       const pw=Math.round(width*w),ph=Math.round(height*h);
       c.fillStyle=color;c.fillRect(px,py,pw,ph);
-      pixelText(c,(roomMap.level??roomMap.floor)*100+doorSlot,px+pw/2,py+Math.round((ph+7)/2),8,'#251d29','center');
+      const number=(roomMap.level??roomMap.floor)*100+doorSlot;
+      const secretDoor=number===203;
+      pixelText(c,secretDoor?205:number,px+pw/2,py+Math.round((ph+7)/2),8,'#251d29','center');
+      if(secretDoor){
+        const warning=['110 010 101 011 111 110','101 101 111 100 100 101','101 111 111 101 110 110','101 101 111 101 100 101','110 101 101 011 111 101'];
+        const signX=Math.round(px+pw/2)-13,signY=py-9;
+        c.fillStyle='#9f292e';c.fillRect(signX,signY,27,7);
+        c.fillStyle='#ffffff';
+        for(const [row,pixels] of warning.entries()){
+          for(let col=0;col<pixels.length;col++)if(pixels[col]==='1')c.fillRect(signX+2+col,signY+1+row,1,1);
+        }
+      }
       doorSlot++;
     }
   }
