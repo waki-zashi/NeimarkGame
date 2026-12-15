@@ -44,6 +44,12 @@ const roomLooks = [
   { prefix:'core-room-', size:32, light:'#f740cd', intensity:.26, trim:'#a868a1' },
 ];
 
+function drawRoomSprite(c,name,x,y,width,height,outline){
+  const image=worldArt[name];
+  if(!image?.naturalWidth)return;
+  drawOutlinedFrame(c,image,0,0,image.naturalWidth,x,y,width,outline,image.naturalHeight,height);
+}
+
 function drawCommonFloor(c){
   const {prefix,size:tileSize,light,intensity,trim}=roomLooks[roomMap.floor-1];
   c.fillStyle='#24232f';
@@ -70,8 +76,32 @@ function drawCommonFloor(c){
   }
 
   for(let x=14;x<946;x+=80)worldImage(prefix+'wall',x,58,80,87,c);
+  let doorSlot=3;
   for(const [asset,x,y,width,height] of roomMap.commonDecor){
+    if(asset==='kitchen'||asset==='fridge'){
+      const base=roomMap.floor===3?161:171;
+      const image=worldArt[prefix+asset];
+      const h=Math.round(Math.min(base-60,width*image.naturalHeight/image.naturalWidth));
+      const w=Math.round(h*image.naturalWidth/image.naturalHeight);
+      const left=Math.round(x+(width-w)/2);
+      c.save();
+      c.globalAlpha=.55;
+      contact(c,left+w/2,base+1,w*.59,7);
+      c.restore();
+      drawRoomSprite(c,prefix+asset,left,base-h,w,h,roomMap.floor===1?'#492f30':'#302036');
+      continue;
+    }
     worldImage(prefix+asset,x,y,width,height,c);
+    if(asset==='door'||asset==='roomdoor'||asset==='roomdoor-503'){
+      const plaque=asset.startsWith('roomdoor')?[.236,.284,.395,.126,'#ecd6c0']:
+        prefix==='infected-'?[.211,.275,.421,.145,'#d7c6c5']:[.235,.296,.408,.144,'#c4a4b8'];
+      const [left,top,w,h,color]=plaque;
+      const px=Math.round(x+width*left),py=Math.round(y+height*top);
+      const pw=Math.round(width*w),ph=Math.round(height*h);
+      c.fillStyle=color;c.fillRect(px,py,pw,ph);
+      pixelText(c,(roomMap.level??roomMap.floor)*100+doorSlot,px+pw/2,py+Math.round((ph+7)/2),8,'#251d29','center');
+      doorSlot++;
+    }
   }
 
   // Skirting and a dark cutaway edge frame the room.
@@ -118,23 +148,46 @@ function drawInfectedGlints(){
   ctx.restore();
 }
 
-function drawCommonProp(o){
+function drawPinkSculpture(o){
+  const sprite=worldArt['neimark-ribbon'];
+  if(!sprite?.naturalWidth)return;
+  const height=Math.round(o.width*sprite.naturalHeight/sprite.naturalWidth);
+  ctx.save();
+  if(roomMap.floor===2)ctx.filter='hue-rotate(-10deg) saturate(1.13)';
+  if(roomMap.floor===3)ctx.filter='hue-rotate(-23deg) brightness(.9) saturate(1.1)';
+  drawRoomSprite(ctx,'neimark-ribbon',o.x-o.width/2,o.y+10-height,Math.round(o.width),height,'#481c40');
+  ctx.restore();
+}
+
+function furnitureFrame(o){
   let name=o.kind;
-  let width=o.width;
-  let height=o.height;
+  let width=Math.round(o.width);
+  let height=Math.round(o.height);
   if(name==='common-crate'){
     if(o.hp===0){name='common-crate-broken';height*=.82;}
     else if(o.hp<o.max)name='common-crate-hit';
   }
   if(roomMap.floor===2){
     name=name.replace('common-','infected-');
-    if(name==='infected-gifts'){width*=.81;height*=.79;}
     if(name==='infected-crate'&&o.variant==='infected')name='infected-corrupt-box';
   }
   if(roomMap.floor===3){
     name=name.replace('common-','core-room-');
     if(name==='core-room-crate'&&o.variant==='infected')name='core-room-corrupt-box';
   }
-  worldImage(name,o.x-width/2,o.y+10-height,width,height);
+  const image=worldArt[name];
+  if(image?.naturalWidth&&o.kind!=='common-crate'&&o.kind!=='common-pink'){
+    const scale=Math.min(width/image.naturalWidth,height/image.naturalHeight);
+    width=Math.round(image.naturalWidth*scale);
+    height=Math.round(image.naturalHeight*scale);
+  }
+  return {name,width,height:Math.round(height)};
+}
+
+function drawCommonProp(o){
+  if(o.kind==='common-pink'){drawPinkSculpture(o);return;}
+  const {name,width,height}=furnitureFrame(o);
+  const outline=roomMap.floor===1?'#392c38':'#291d37';
+  drawRoomSprite(ctx,name,o.x-width/2,o.y+10-height,width,height,outline);
 }
 

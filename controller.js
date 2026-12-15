@@ -43,20 +43,20 @@ function updatePadHints(){
   };
   document.querySelectorAll('[data-pad-action="ok"]').forEach(el=>{el.textContent=controls.ok;});
   document.querySelector('#menu-hint').textContent=ready
-    ? controls.move+' — выбор героя · '+controls.ok+' — начать'
-    : '← → — выбор героя · Enter — начать';
-  document.querySelector('#arena-hint').textContent=
-    controls.move+' — движение · '+(ready?controls.ok:'Z / пробел')+' — атака · '+
-    controls.skill+' — способность · '+controls.pause+' — пауза';
+    ? '← → выбор · ↑ ↓ навигация · '+controls.ok+' подтвердить'
+    : '← → выбор · ↑ ↓ навигация · Enter подтвердить';
+  const arenaControls={move:controls.move,attack:ready?controls.ok:'Z / пробел',
+    skill:controls.skill,pause:controls.pause};
+  for(const key of document.querySelectorAll('[data-control]'))key.textContent=arenaControls[key.dataset.control];
+  document.querySelector('#resume-key').textContent=controls.pause;
   padSetup.hidden=!currentPad;
   padStatus.dataset.connected=String(Boolean(currentPad));
   padStatus.textContent=ready?'Геймпад подключён':currentPad?'Геймпад найден · настройте кнопки':
     padApiBlocked?'Геймпад недоступен в этом окне':
     padWasConnected?'Геймпад отключён · нажмите кнопку после подключения':
     'Геймпад? Нажмите любую кнопку';
-  return controls.pause;
 }
-let pauseKeyLabel='Esc';
+updatePadHints();
 
 function padIsDown(pad,index){
   const button=pad.buttons[index];
@@ -112,7 +112,7 @@ function readCalibration(pad){
   }
   padProfile=bindings;
   try{localStorage.setItem(profileKey(pad),JSON.stringify(bindings));}catch{}
-  pauseKeyLabel=updatePadHints();
+  updatePadHints();
   padDialog.close();
 }
 
@@ -129,8 +129,8 @@ function pollController(){
     padProfile=pad&&readPadProfile(pad);
     padEdges={};
     padWasConnected||=Boolean(pad);
-    pauseKeyLabel=updatePadHints();
-  }else if(blocked!==padApiBlocked)pauseKeyLabel=updatePadHints();
+    updatePadHints();
+  }else if(blocked!==padApiBlocked)updatePadHints();
   else currentPad=pad;
   if(!pad||document.hidden||!document.hasFocus())return emptyPadInput;
   if(padDialog.open){
@@ -148,11 +148,11 @@ function pollController(){
     };
     x=Number(down('right'))-Number(down('left'));
     y=Number(down('down'))-Number(down('up'));
-    state={left:x<0,right:x>0,ok:down('ok'),skill:down('skill'),pause:down('pause')};
+    state={left:x<0,right:x>0,up:y<0,down:y>0,ok:down('ok'),skill:down('skill'),pause:down('pause')};
   }else{
     x=standardAxis(0)+Number(padIsDown(pad,15))-Number(padIsDown(pad,14));
     y=standardAxis(1)+Number(padIsDown(pad,13))-Number(padIsDown(pad,12));
-    state={left:x<-.45,right:x>.45,ok:padIsDown(pad,0),skill:padIsDown(pad,1),pause:padIsDown(pad,9)};
+    state={left:x<-.45,right:x>.45,up:y<-.45,down:y>.45,ok:padIsDown(pad,0),skill:padIsDown(pad,1),pause:padIsDown(pad,9)};
   }
   if(waitPadRelease){
     if(!Object.values(state).some(Boolean)&&!x&&!y)waitPadRelease=false;

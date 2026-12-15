@@ -19,7 +19,8 @@ const actorClips = {
 };
 // New boss sheets share a ground anchor, with room in each frame for attack effects.
 const bossAtlas = {
-  cell: 512, columns: 6, ground: 336,
+  cell: 512, columns: 6, center: 256, ground: 336,
+  legacyRingGround: 158,
   frames: {idle:24, walk:12, rush:40, slam:24, hit:12, death:32}
 };
 for (const [kind, clips] of Object.entries(actorClips)) {
@@ -55,6 +56,7 @@ for(let f=1;f<3;f++){
 }
 
 for (const name of new Set([...commonRoomArt,...infectedRoomArt,...coreRoomArt,...roomGateArt])) loadWorldImage(name);
+loadWorldImage('neimark-ribbon');
 for(const part of boardParts){loadWorldImage('board-'+part);loadWorldImage('led-'+part);}
 
 // Room files retain trap placements for later playtesting.
@@ -70,6 +72,7 @@ function enterWorld(floorMap, color){
     const box=solidWidth?[x-solidWidth/2,y-solidHeight/2,solidWidth,solidHeight]:null;
     return {kind,x,y,variant,width:width*1.25,height:height*1.25,box,hp,max:hp,broken:0};
   });
+  for(const box of roomMap.sceneryBoxes??[])roomProps.push({scenery:true,box});
   traps=(roomTrapsEnabled?roomMap.hazards:[]).map(([kind,x,y,offset])=>({kind,x,y,offset,cycle:-1,hit:new Set()}));
   particles=[];
   flashes=[];
@@ -135,33 +138,97 @@ function sheetFrame(name,index,x,y,w,h=w,target=ctx){
   target.drawImage(img,frame*cell,0,cell,cell,Math.round(x),Math.round(y),w,h);
   return true;
 }
+const enemyOutlineColors={
+  bite:'#481e28', runner:'#29381b', ram:'#49301f', spit:'#35223b', boss:'#4a2026'
+};
+const outlinedFrames=new WeakMap();
+
+function drawOutlinedFrame(target,sheet,sx,sy,cell,x,y,size,color,sourceHeight=cell,height=size){
+  let frames=outlinedFrames.get(sheet);
+  if(!frames)outlinedFrames.set(sheet,frames=new Map());
+  const pixels=Math.round(size);
+  const rows=Math.round(height);
+  const key=[sx,sy,pixels,rows,color].join(',');
+  let frame=frames.get(key);
+  if(!frame){
+    frame=document.createElement('canvas');
+    frame.width=pixels+2;
+    frame.height=rows+2;
+    const brush=frame.getContext('2d');
+    brush.imageSmoothingEnabled=false;
+    for(const [dx,dy] of [[0,1],[1,0],[1,2],[2,1]]){
+      brush.drawImage(sheet,sx,sy,cell,sourceHeight,dx,dy,pixels,rows);
+    }
+    brush.globalCompositeOperation='source-in';
+    brush.fillStyle=color;
+    brush.fillRect(0,0,frame.width,frame.height);
+    brush.globalCompositeOperation='source-over';
+    brush.drawImage(sheet,sx,sy,cell,sourceHeight,1,1,pixels,rows);
+    frames.set(key,frame);
+  }
+  target.drawImage(frame,Math.round(x)-1,Math.round(y)-1);
+}
+
+function bossBodySize(boss){return boss.size*1.09;}
+function bossSpriteScale(size){return size*2.08/bossAtlas.cell;}
+function bossSpriteOrigin(x,y,size){
+  const scale=bossSpriteScale(size);
+  return {x:Math.round(x)-bossAtlas.center*scale,y:Math.round(y+12)-bossAtlas.ground*scale,scale};
+}
+
+const bossEyeAnchor={x:248,y:262};
+const bossClawPivots=[[148,241],[331,241],[166,253],[321,253],[193,270],[301,270]];
+loadWorldImage('boss-mechanical-parts');
+
+function bossPart(target,sx,sy,w,h,x,y,dw=w,dh=h){
+  const atlas=worldArt['boss-mechanical-parts'];
+  if(atlas?.naturalWidth)target.drawImage(atlas,sx,sy,w,h,x,y,dw,dh);
+}
+function drawRoofBossRig(target,boss,size,pose){
+  if(!roofBossAnimation.body(target,boss,size,pose))
+    drawClip('boss','idle',0,boss.x,boss.y,size,1,target);
+}
+
+function drawBossEyePart(target,point,scale,tilt,lit){
+  target.save();
+  target.translate(Math.round(point.x),Math.round(point.y));
+  target.rotate(tilt);
+  target.scale(scale,scale);
+  bossPart(target,lit?144:72,0,72,56,-36,-28);
+  target.restore();
+}
+
+function drawBossArmorPart(target,point,angle,mirror){
+  target.save();
+  target.translate(Math.round(point.x),Math.round(point.y));
+  target.rotate(angle);
+  target.scale(mirror?-1:1,1);
+  bossPart(target,392,0,52,79,-15,-21,30,44);
+  target.restore();
+}
+
 function drawClip(kind,clip,age,x,y,size,face,target=ctx){
   const sequence=actorClips[kind][clip], sheet=worldArt[kind+'-'+clip];
   if(!sheet?.naturalWidth)return false;
   const [duration,loop]=sequence;
   const fraction=loop?age%duration/duration:Math.min(age/duration,.999);
-  const count=kind==='boss'&&bossAtlas.frames[clip];
-  if(count){
-    const {cell,columns,ground}=bossAtlas;
-    const index=Math.floor(fraction*count);
-    const frameSize=size*2.08;
-    target.save();
-    target.translate(Math.round(x),Math.round(y+12));
-    target.scale(face,1);
-    target.drawImage(sheet,(index%columns)*cell,Math.floor(index/columns)*cell,cell,cell,
-      -frameSize/2,-frameSize*ground/cell,frameSize,frameSize);
-    target.restore();
-    return true;
-  }
-  const index=Math.floor(fraction*sheet.naturalWidth/sheet.naturalHeight);
-  // Mage and bug sheets are already aligned to the body and to the ground.
+  const atlasCount=kind==='boss'&&bossAtlas.frames[clip];
+  const cell=atlasCount?bossAtlas.cell:sheet.naturalHeight;
+  const columns=atlasCount?bossAtlas.columns:sheet.naturalWidth/cell;
+  const index=Math.max(0,Math.floor(fraction*(atlasCount||columns)));
+  const sx=(index%columns)*cell, sy=Math.floor(index/columns)*cell;
   const scale=kind==='sword'?1.5*actorFrameScale(clip,index):2.08;
-  const frameSize=size*(kind==='boss'?2:scale);
-  const ground={sword:99/128,boss:172/256,mage:143/192}[kind]??133/192;
+  const frameSize=kind==='boss'?bossSpriteScale(size)*bossAtlas.cell:
+    enemyOutlineColors[kind]?2*Math.round(size*scale/2):size*scale;
+  const ground=atlasCount?bossAtlas.ground/cell:({sword:99/128,boss:bossAtlas.legacyRingGround/256,mage:143/192}[kind]??133/192);
+  const left=atlasCount?-frameSize/2:Math.round(-frameSize/2);
+  const top=atlasCount?-frameSize*ground:Math.round(-frameSize*ground);
   target.save();
   target.translate(Math.round(x),Math.round(y+12));
   target.scale(face,1);
-  sheetFrame(kind+'-'+clip,index,-frameSize/2,-frameSize*ground,frameSize,frameSize,target);
+  const outline=enemyOutlineColors[kind];
+  if(outline)drawOutlinedFrame(target,sheet,sx,sy,cell,left,top,frameSize,outline);
+  else target.drawImage(sheet,sx,sy,cell,cell,left,top,frameSize,frameSize);
   target.restore();
   return true;
 }

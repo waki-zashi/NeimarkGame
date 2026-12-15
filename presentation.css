@@ -18,7 +18,7 @@ header { border-color:#27394b; }
 .scene:before { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; }
 #title {
   align-items:center;
-  background:#141c2c url(assets/scenes/campus.webp) 63% 50% / cover;
+  background:#141c2c url(assets/scenes/campus-winter.png) 63% 50% / cover;
 }
 #title:before { background:linear-gradient(90deg,#0b1021f5 4%,#0b1021bf 27%,transparent 67%),linear-gradient(0deg,#090e1ac0,transparent 58%); }
 .scene-copy { z-index:1; width:min(690px,55%); padding:clamp(24px,5vw,71px); }
@@ -90,7 +90,6 @@ header { border-color:#27394b; }
 .scene-copy.enter {animation:scene-in .24s var(--ease-out) both;}
 @keyframes scene-in {from {opacity:0;transform:translateY(7px)} to {opacity:1;transform:none}}
 canvas {image-rendering:pixelated;}
-#arena canvas {max-height:calc(100vh - 112px);}
 @media(max-width:680px){
   .scene-copy,#result>div {width:74%;padding:18px;}
   #title h1 {font-size:52px;}

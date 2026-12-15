@@ -51,14 +51,22 @@ function contact(c,x,y,rx,ry) {
   c.fillStyle=grad;c.fillRect(-1,-1,2,2);c.restore();
 }
 function propShadow(o) {
+  const {width:w,height:h}=furnitureFrame(o);
+  const base=o.y+10;
+  ctx.save();
+  ctx.globalAlpha=.65;
   if(o.kind==='common-sofa'){
-    contact(ctx,o.x-o.width*.15,o.y-o.height*.21,o.width*.38,10);
-    contact(ctx,o.x+o.width*.32,o.y+7,o.width*.19,10);
-    return;
+    contact(ctx,o.x-w*.15,base-h*.29,w*.4,9);
+    contact(ctx,o.x+w*.32,base-2,w*.19,8);
+  }else if(o.kind==='common-table'){
+    contact(ctx,o.x,base-h*.24,w*.54,h*.28);
+    const seats=roomMap.floor===1?[-.32,-.11,.1,.34]:[-.35,-.17,.02,.2,.4];
+    for(const seat of seats)contact(ctx,o.x+seat*w,base-2,w*.085,5);
+  }else{
+    const narrow=['common-plant','common-tree','common-snowman'].includes(o.kind);
+    contact(ctx,o.x,base-2,w*(narrow?.36:.55),Math.max(4,Math.min(11,h*.14)));
   }
-  const width=o.width*(o.max?.36:.52);
-  contact(ctx,o.x+6,o.y+8,width+5,Math.min(17,o.height*.21));
-  if(o.height>70)contact(ctx,o.x+o.width*.12,o.y+11,width+9,13);
+  ctx.restore();
 }
 const roomGateArt = ['common-gate','infected-gate','core-room-gate'];
 const roomGateApertures = [
